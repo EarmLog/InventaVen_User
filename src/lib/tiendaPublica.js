@@ -58,8 +58,27 @@ export function generarToken() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export function telefonoWhatsapp(valor) {
+  let digitos = String(valor ?? "").replace(/\D/g, "");
+  if (!digitos) return "";
+  if (digitos.startsWith("00")) digitos = digitos.slice(2);
+  if (digitos.length === 11 && digitos.startsWith("0")) {
+    digitos = `58${digitos.slice(1)}`;
+  } else if (digitos.length === 10 && digitos.startsWith("4")) {
+    digitos = `58${digitos}`;
+  }
+  return digitos.length >= 10 ? digitos : "";
+}
+
 export function urlTienda(slug, token) {
-  const base = String(process.env.NEXT_PUBLIC_APP_URL || URL_DEFECTO).replace(/\/+$/, "");
+  const origenNavegador =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "";
+  const base = String(origenNavegador || process.env.NEXT_PUBLIC_APP_URL || URL_DEFECTO).replace(
+    /\/+$/,
+    ""
+  );
   return `${base}/tienda/${encodeURIComponent(slug)}/${encodeURIComponent(token)}`;
 }
 

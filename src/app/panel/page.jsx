@@ -111,7 +111,7 @@ export default function PaginaPanel() {
   const [indicador, setIndicador] = useState(null);
 
   const ventasValidas = useMemo(
-    () => ventas.filter((venta) => esVentaEnAnalisis(venta) && !venta.esCredito),
+    () => ventas.filter((venta) => esVentaEnAnalisis(venta)),
     [ventas]
   );
   const hoy = fechaParaInput(new Date());
@@ -283,7 +283,7 @@ export default function PaginaPanel() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.45fr_1fr]">
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold">Ventas del período</h2>
@@ -299,7 +299,7 @@ export default function PaginaPanel() {
           <GraficoVentasDias datos={datosPeriodo} altura={260} />
         </Tarjeta>
 
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold">Licencia</h2>
@@ -338,7 +338,7 @@ export default function PaginaPanel() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1fr]">
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold">Productos más vendidos</h2>
@@ -387,7 +387,7 @@ export default function PaginaPanel() {
           )}
         </Tarjeta>
 
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold">Últimas ventas</h2>

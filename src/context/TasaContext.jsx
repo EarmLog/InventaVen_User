@@ -109,7 +109,12 @@ export function ProveedorTasa({ children }) {
       await cargarTasa();
     })();
     const intervalo = window.setInterval(() => cargarTasa(true), 30 * 60 * 1000);
-    return () => window.clearInterval(intervalo);
+    const alRecuperarConexion = () => cargarTasa(true);
+    window.addEventListener("online", alRecuperarConexion);
+    return () => {
+      window.clearInterval(intervalo);
+      window.removeEventListener("online", alRecuperarConexion);
+    };
   }, [esManual, valorManual, cargarTasa]);
 
   const establecerTasaManual = useCallback(async (valor) => {

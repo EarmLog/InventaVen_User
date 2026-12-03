@@ -1,25 +1,69 @@
 import { redondear } from "./formato";
 
+const DECIMALES_USD = 4;
+
 export function calcularPrecioDual(valor, moneda, tasaUsd) {
   const numero = Number(valor) || 0;
   const tasa = Number(tasaUsd) || 0;
   if (!tasa) {
-    return { usd: moneda === "USD" ? numero : 0, ves: moneda === "VES" ? numero : 0 };
+    return {
+      usd: moneda === "USD" ? redondear(numero, DECIMALES_USD) : 0,
+      ves: moneda === "VES" ? redondear(numero) : 0,
+    };
   }
   if (moneda === "USD") {
-    return { usd: redondear(numero), ves: redondear(numero * tasa) };
+    return {
+      usd: redondear(numero, DECIMALES_USD),
+      ves: redondear(numero * tasa),
+    };
   }
-  return { usd: redondear(numero / tasa), ves: redondear(numero) };
+  return {
+    usd: redondear(numero / tasa, DECIMALES_USD),
+    ves: redondear(numero),
+  };
 }
 
-export function calcularGanancia(precioCompraUsd, precioVentaUsd, tasaUsd = 0) {
+export function calcularGanancia(
+  precioCompraUsd,
+  precioVentaUsd,
+  tasaUsd = 0,
+  precioCompraVes = null,
+  precioVentaVes = null
+) {
   const compraUsd = Number(precioCompraUsd) || 0;
   const ventaUsd = Number(precioVentaUsd) || 0;
-  const gananciaUsd = redondear(ventaUsd - compraUsd);
-  const margen = ventaUsd > 0 ? redondear((gananciaUsd / ventaUsd) * 100) : 0;
+  const tasa = Number(tasaUsd) || 0;
+  const tieneCompraVes =
+    precioCompraVes !== null &&
+    precioCompraVes !== undefined &&
+    precioCompraVes !== "";
+  const tieneVentaVes =
+    precioVentaVes !== null &&
+    precioVentaVes !== undefined &&
+    precioVentaVes !== "";
+  const compraVesGuardada = Number(precioCompraVes);
+  const ventaVesGuardada = Number(precioVentaVes);
+  const compraVes =
+    tieneCompraVes && Number.isFinite(compraVesGuardada)
+      ? compraVesGuardada
+      : compraUsd * tasa;
+  const ventaVes =
+    tieneVentaVes && Number.isFinite(ventaVesGuardada)
+      ? ventaVesGuardada
+      : ventaUsd * tasa;
+  const gananciaVes = redondear(ventaVes - compraVes);
+  const gananciaUsd =
+    tasa > 0
+      ? redondear(gananciaVes / tasa, DECIMALES_USD)
+      : redondear(ventaUsd - compraUsd, DECIMALES_USD);
+  const margen = ventaVes > 0
+    ? redondear((gananciaVes / ventaVes) * 100)
+    : ventaUsd > 0
+      ? redondear((gananciaUsd / ventaUsd) * 100)
+      : 0;
   return {
     gananciaUsd,
-    gananciaVes: redondear(gananciaUsd * (Number(tasaUsd) || 0)),
+    gananciaVes,
     margenPorcentaje: margen,
   };
 }

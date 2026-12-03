@@ -29,7 +29,9 @@ function filasProductos(productos) {
     const ganancia = calcularGanancia(
       producto.precioCompraUsd,
       producto.precioVentaUsd,
-      producto.tasaUsd
+      producto.tasaUsd,
+      producto.precioCompraVes,
+      producto.precioVentaVes
     );
     return {
       ID: producto.id,

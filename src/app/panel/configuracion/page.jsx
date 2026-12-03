@@ -41,6 +41,7 @@ import {
 } from "@/lib/db/respaldoNube";
 import {
   guardarAjuste,
+  listarProductos,
   recalcularPreciosYSaldosForzados,
 } from "@/lib/db/repositorios";
 import { validarContrasena } from "@/lib/seguridad/contrasena";
@@ -460,11 +461,35 @@ export default function PaginaConfiguracion() {
           fetch(ruta, { cache: "reload" }).catch(() => null)
         )
       );
+
+      const productos = await listarProductos().catch(() => []);
+      const tokensImagenes = [
+        ...new Set(productos.map((producto) => producto.imagenToken).filter(Boolean)),
+      ];
+      const colaImagenes = [...tokensImagenes];
+      let imagenesGuardadas = 0;
+      async function guardarImagenes() {
+        while (colaImagenes.length) {
+          const token = colaImagenes.shift();
+          try {
+            const respuesta = await fetch(`/api/imagenes/ver/${token}`);
+            if (respuesta.ok) imagenesGuardadas += 1;
+          } catch {
+          }
+        }
+      }
+      await Promise.all(
+        Array.from(
+          { length: Math.min(4, colaImagenes.length) },
+          guardarImagenes
+        )
+      );
+
       if (navigator.storage?.persist) {
         await navigator.storage.persist().catch(() => null);
       }
       toast.success(
-        "Modo sin conexión preparado. Abre la app desde el acceso directo aunque no tengas internet."
+        `Modo sin conexión preparado. Se guardaron ${imagenesGuardadas} imágenes. Abre la app desde el acceso directo aunque no tengas internet.`
       );
     } catch {
       toast.error(
@@ -1038,13 +1063,9 @@ export default function PaginaConfiguracion() {
             restauración rápida.
           </Alerta>
           <div className="mt-3 space-y-2">
-            <Boton
-              variante="secundario"
-              onClick={() => setModalDriveAbierto(true)}
-              className="w-full"
-            >
+            <Boton variante="secundario" disabled className="w-full">
               <HardDrive className="h-4 w-4" />
-              Conectar Google Drive
+              Google Drive próximamente
             </Boton>
             <p className="text-[10px] text-[var(--texto-tenue)]">
               Próximamente: falta configurar el acceso de Google. Por ahora las copias se

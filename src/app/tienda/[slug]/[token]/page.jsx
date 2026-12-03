@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { formatearFecha, formatearVes } from "@/lib/utilidades/formato";
 import { estadoHorario } from "@/lib/utilidades/horario.js";
-import { urlTienda } from "@/lib/tiendaPublica";
+import { telefonoWhatsapp, urlTienda } from "@/lib/tiendaPublica";
 import TarjetaProductoPublico from "@/components/modules/tienda/TarjetaProductoPublico";
 import ModalDetalleProductoPublico from "@/components/modules/tienda/ModalDetalleProductoPublico";
 import CompartirBarra from "./CompartirBarra";
@@ -142,7 +142,7 @@ export default function PaginaTienda() {
     );
   }
 
-  const telefono = String(datos?.telefono || "").replace(/\D/g, "");
+  const telefono = telefonoWhatsapp(datos?.telefono);
   const enlaceWhatsapp = telefono ? `https://wa.me/${telefono}` : "";
   const enlacePublico = urlTienda(slug, token);
   const detalleTienda = [

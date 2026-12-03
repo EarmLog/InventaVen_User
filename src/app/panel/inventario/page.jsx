@@ -317,7 +317,9 @@ export default function PaginaInventario() {
                     const ganancia = calcularGanancia(
                       producto.precioCompraUsd,
                       producto.precioVentaUsd,
-                      producto.tasaUsd
+                      producto.tasaUsd,
+                      producto.precioCompraVes,
+                      producto.precioVentaVes
                     );
                     const bajoStock =
                       Number(producto.stock) <= Number(producto.stockMinimo || 0);
@@ -472,7 +474,9 @@ export default function PaginaInventario() {
               const ganancia = calcularGanancia(
                 producto.precioCompraUsd,
                 producto.precioVentaUsd,
-                producto.tasaUsd
+                producto.tasaUsd,
+                producto.precioCompraVes,
+                producto.precioVentaVes
               );
               const bajoStock =
                 Number(producto.stock) <= Number(producto.stockMinimo || 0);

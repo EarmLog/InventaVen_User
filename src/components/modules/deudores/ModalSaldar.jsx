@@ -23,7 +23,7 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
   const saldoUsd = redondear(Number(deuda?.saldoUsd) || 0);
   const saldoVes = redondear(Number(deuda?.saldoVes) || 0);
   const equivalenteVes = redondear(saldoUsd * tasaUsada);
-  const difiereVes = Math.abs(equivalenteVes - saldoVes) > 0.01;
+  const montoSaldarVes = saldoVes > 0 ? saldoVes : equivalenteVes;
 
   useEffect(() => {
     if (!abierto) return;
@@ -38,7 +38,7 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
       setError("Necesitas una tasa del dólar válida para saldar la deuda.");
       return;
     }
-    if (saldoUsd <= 0) {
+    if (saldoUsd <= 0 || montoSaldarVes <= 0) {
       setError("Esta deuda no tiene saldo pendiente.");
       return;
     }
@@ -46,11 +46,12 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
     try {
       await registrarAbono({
         deudaId: deuda.id,
-        monto: saldoUsd,
-        moneda: "USD",
+        monto: montoSaldarVes,
+        moneda: "VES",
         metodoPago,
         tasaUsd: tasaUsada,
         nota,
+        saldar: true,
       });
       toast.success("Deuda saldada correctamente.");
       onGuardado?.();
@@ -77,7 +78,7 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
           </Boton>
           <Boton onClick={saldar} cargando={guardando}>
             <CheckCheck className="h-4 w-4" />
-            Saldar {formatearUsd(saldoUsd)}
+            Saldar {formatearVes(montoSaldarVes)}
           </Boton>
         </>
       }
@@ -91,10 +92,10 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
               Saldo exacto a registrar
             </p>
             <p className="mt-1 text-3xl font-bold tracking-tight text-[var(--primario-fuerte)]">
-              {formatearUsd(saldoUsd)}
+              {formatearVes(montoSaldarVes)}
             </p>
             <p className="mt-1 text-xs text-[var(--primario-fuerte)]/80">
-              {formatearVes(saldoVes)} registrados en la deuda
+              Equivale a {formatearUsd(saldoUsd)}
             </p>
           </div>
 
@@ -121,11 +122,8 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
           </div>
 
           <Alerta tipo="info">
-            Se registrará un abono en USD por el saldo exacto con la tasa actual de{" "}
-            {formatearVes(tasaUsada)} ({formatearVes(equivalenteVes)}).
-            {difiereVes
-              ? " El saldo en bolívares difiere del equivalente, por eso la operación se hace en dólares."
-              : ""}
+            Se registrará el saldo exacto en bolívares y la deuda quedará cerrada en
+            ambas monedas. Tasa actual: {formatearVes(tasaUsada)}.
           </Alerta>
         </div>
       ) : null}

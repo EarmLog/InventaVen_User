@@ -342,7 +342,7 @@ export default function Deudores() {
                             onClick={() => setDeudaAbono(deuda)}
                             disabled={pagada}
                             className="rounded-lg p-1.5 text-[var(--primario-fuerte)] transition hover:bg-[var(--primario-suave)] disabled:opacity-40"
-                            title="Restar abono"
+                            title="Registrar abono"
                           >
                             <MinusCircle className="h-4 w-4" />
                           </button>

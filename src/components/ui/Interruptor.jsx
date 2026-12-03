@@ -9,8 +9,8 @@ export default function Interruptor({
 }) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-sm font-semibold text-[var(--texto)]">{etiqueta}</p>
+      <div className="min-w-0">
+        <p className="break-words text-sm font-semibold text-[var(--texto)]">{etiqueta}</p>
         {descripcion ? (
           <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-[var(--texto-suave)]">
             {descripcion}

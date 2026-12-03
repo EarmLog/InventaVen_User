@@ -211,7 +211,7 @@ export default function PaginaAnalisis() {
   const esUsd = moneda === "USD";
 
   const ventasValidas = useMemo(
-    () => ventas.filter((venta) => esVentaEnAnalisis(venta) && !venta.esCredito),
+    () => ventas.filter((venta) => esVentaEnAnalisis(venta)),
     [ventas]
   );
 
@@ -764,7 +764,7 @@ export default function PaginaAnalisis() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold">Ventas vs período anterior</h2>
@@ -784,7 +784,7 @@ export default function PaginaAnalisis() {
           />
         </Tarjeta>
 
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-2">
             <h2 className="text-sm font-bold">Métodos de pago</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">
@@ -796,7 +796,7 @@ export default function PaginaAnalisis() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold">Ganancia bruta y margen</h2>
@@ -816,7 +816,7 @@ export default function PaginaAnalisis() {
           />
         </Tarjeta>
 
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-2">
             <h2 className="text-sm font-bold">Ventas por categoría</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">
@@ -857,7 +857,7 @@ export default function PaginaAnalisis() {
         </Tarjeta>
       </div>
 
-      <Tarjeta className="p-4 sm:p-5">
+      <Tarjeta className="min-w-0 p-4 sm:p-5">
         <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-sm font-bold">Deudas y cobranzas</h2>
@@ -921,7 +921,7 @@ export default function PaginaAnalisis() {
       </Tarjeta>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-2">
             <h2 className="text-sm font-bold">Facturación y fiscalidad</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">
@@ -976,9 +976,9 @@ export default function PaginaAnalisis() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.35fr]">
-        <Tarjeta className="p-4 sm:p-5">
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <div>
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
+          <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold">Productos más vendidos</h2>
               <p className="text-[11px] text-[var(--texto-suave)]">
                 Ranking por {nombreProductos.toLowerCase()} en el período.
@@ -987,7 +987,7 @@ export default function PaginaAnalisis() {
             <Selector
               value={criterioProductos}
               onChange={(evento) => setCriterioProductos(evento.target.value)}
-              className="h-8 w-auto text-[11px]"
+              className="h-8 w-full text-[11px] sm:w-auto"
               aria-label="Criterio de productos"
             >
               {CRITERIOS_PRODUCTOS.map((criterio) => (
@@ -1023,7 +1023,7 @@ export default function PaginaAnalisis() {
           ) : null}
         </Tarjeta>
 
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-3">
             <h2 className="text-sm font-bold">Ventas por día y hora</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">
@@ -1034,7 +1034,7 @@ export default function PaginaAnalisis() {
         </Tarjeta>
       </div>
 
-      <Tarjeta className="p-4 sm:p-5">
+      <Tarjeta className="min-w-0 p-4 sm:p-5">
         <div className="mb-2">
           <h2 className="text-sm font-bold">Compras registradas</h2>
           <p className="text-[11px] text-[var(--texto-suave)]">
@@ -1107,7 +1107,7 @@ export default function PaginaAnalisis() {
       </Tarjeta>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
-        <Tarjeta className="p-4 sm:p-5">
+        <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-3">
             <h2 className="text-sm font-bold">Composición del período</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">

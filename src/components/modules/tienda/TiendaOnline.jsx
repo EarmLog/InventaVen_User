@@ -35,7 +35,7 @@ import Etiqueta from "@/components/ui/Etiqueta";
 import Interruptor from "@/components/ui/Interruptor";
 import Alerta from "@/components/ui/Alerta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
-import { normalizarSlug, urlTienda as construirUrlTienda } from "@/lib/tiendaPublica";
+import { normalizarSlug, telefonoWhatsapp, urlTienda as construirUrlTienda } from "@/lib/tiendaPublica";
 import {
   limpiarTelefono,
   validarTelefonoVe,
@@ -465,7 +465,7 @@ export default function TiendaOnline() {
     const texto = `Mira los productos de ${
       perfil?.nombreNegocio || "mi negocio"
     }: ${urlVisible}`;
-    const telefono = String(ajustes[CLAVES_AJUSTES.TIENDA_TELEFONO] || "");
+    const telefono = telefonoWhatsapp(ajustes[CLAVES_AJUSTES.TIENDA_TELEFONO]);
     let destino = "";
     if (red === "whatsapp") {
       destino = telefono
@@ -931,17 +931,17 @@ export default function TiendaOnline() {
               </table>
             </div>
 
-            <div className="grid gap-3 md:hidden">
+            <div className="grid min-w-0 gap-3 md:hidden">
               {productosFiltrados.map((producto) => {
                 const imagenUrl = imagenParaVista(producto);
                 const visible = producto.visibleTienda === true;
                 return (
-                  <Tarjeta key={producto.id} className="p-3">
+                  <Tarjeta key={producto.id} className="min-w-0 overflow-hidden p-3">
                     <div className="flex items-start gap-3">
                       <Miniatura imagenUrl={imagenUrl} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold">{producto.nombre}</p>
-                        <p className="text-[11px] text-[var(--texto-suave)]">
+                        <p className="truncate text-[11px] text-[var(--texto-suave)]">
                           {producto.sku || "Sin SKU"} · {producto.categoria || "Otros"}
                         </p>
                       </div>
@@ -949,7 +949,7 @@ export default function TiendaOnline() {
                         {visible ? "Visible" : "No visible"}
                       </Etiqueta>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2">
+                    <div className="mt-3 grid min-w-0 grid-cols-2 gap-2">
                       <div className="rounded-lg bg-[var(--superficie-2)] px-2.5 py-2">
                         <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
                           USD

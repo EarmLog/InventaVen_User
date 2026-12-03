@@ -10,10 +10,12 @@ import {
 } from "react";
 import { obtenerClienteSupabase } from "@/lib/supabase/cliente";
 import { solicitarPerfil, traducirErrorAuth } from "@/lib/api/auth";
+import { comprobarConexionReal } from "@/lib/api/estado";
 import { componerNombreNegocio } from "@/lib/seguridad/validaciones";
 
 const SesionContext = createContext(null);
 const CLAVE_SESION_OFFLINE = "inventaven-sesion-offline";
+const CLAVE_PERFIL_PENDIENTE = "inventaven-perfil-pendiente";
 
 function leerSesionOffline() {
   if (typeof window === "undefined") return null;
@@ -52,10 +54,48 @@ function guardarSesionOffline(sesionActual, perfilActual) {
   }
 }
 
+function leerPerfilPendiente(usuarioId) {
+  if (typeof window === "undefined" || !usuarioId) return null;
+  try {
+    const contenido = window.localStorage.getItem(CLAVE_PERFIL_PENDIENTE);
+    if (!contenido) return null;
+    const datos = JSON.parse(contenido);
+    if (datos?.usuarioId !== usuarioId) return null;
+    return datos.cambios || null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarPerfilPendiente(usuarioId, cambios) {
+  if (typeof window === "undefined" || !usuarioId) return;
+  try {
+    const pendiente = leerPerfilPendiente(usuarioId) || {};
+    window.localStorage.setItem(
+      CLAVE_PERFIL_PENDIENTE,
+      JSON.stringify({
+        usuarioId,
+        cambios: { ...pendiente, ...cambios },
+        guardadoEn: new Date().toISOString(),
+      })
+    );
+  } catch {
+  }
+}
+
+function limpiarPerfilPendiente() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(CLAVE_PERFIL_PENDIENTE);
+  } catch {
+  }
+}
+
 function limpiarSesionOffline() {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(CLAVE_SESION_OFFLINE);
+    window.localStorage.removeItem(CLAVE_PERFIL_PENDIENTE);
   } catch {
   }
 }
@@ -82,7 +122,22 @@ export function ProveedorSesion({ children }) {
     perfilEnCurso.current = true;
     if (montado.current && !perfilRef.current) setCargandoPerfil(true);
     try {
-      const datos = await solicitarPerfil(sesionActual.access_token);
+      let datos = await solicitarPerfil(sesionActual.access_token);
+      const pendiente = leerPerfilPendiente(sesionActual.user?.id);
+      if (pendiente) {
+        datos = { ...datos, ...pendiente };
+        try {
+          const remoto = await solicitarPerfil(
+            sesionActual.access_token,
+            "PATCH",
+            pendiente
+          );
+          datos = { ...datos, ...remoto };
+          limpiarPerfilPendiente();
+        } catch {
+          // El cambio quedó guardado localmente y se reintentará en la próxima carga.
+        }
+      }
       perfilRef.current = datos;
       guardarSesionOffline(sesionActual, datos);
       if (montado.current) setPerfil(datos);
@@ -171,6 +226,24 @@ export function ProveedorSesion({ children }) {
           setCargandoPerfil(false);
           return;
         }
+        if (!cerrandoSesion.current && respaldo) {
+          comprobarConexionReal().then((hayRed) => {
+            if (!montado.current || cerrandoSesion.current) return;
+            if (!hayRed) {
+              perfilRef.current = respaldo.perfil || null;
+              setSesion(respaldo.sesion);
+              setPerfil(respaldo.perfil || null);
+              setCargandoPerfil(false);
+              return;
+            }
+            limpiarSesionOffline();
+            perfilRef.current = null;
+            setSesion(null);
+            setPerfil(null);
+            setCargandoPerfil(false);
+          });
+          return;
+        }
         limpiarSesionOffline();
       }
 
@@ -188,14 +261,19 @@ export function ProveedorSesion({ children }) {
 
   useEffect(() => {
     if (!sesion) return undefined;
-    const intervalo = window.setInterval(() => {
+    const sincronizar = () => {
       obtenerClienteSupabase()
         .auth.getSession()
         .then(({ data }) => {
           if (data.session) cargarPerfil(data.session);
         });
-    }, 60_000);
-    return () => window.clearInterval(intervalo);
+    };
+    const intervalo = window.setInterval(sincronizar, 60_000);
+    window.addEventListener("online", sincronizar);
+    return () => {
+      window.clearInterval(intervalo);
+      window.removeEventListener("online", sincronizar);
+    };
   }, [sesion, cargarPerfil]);
 
   const iniciarSesion = useCallback(async ({ correo, contrasena, captcha }) => {
@@ -317,15 +395,37 @@ export function ProveedorSesion({ children }) {
       const supabase = obtenerClienteSupabase();
       const { data } = await supabase.auth.getSession();
       if (!data.session) throw new Error("No hay una sesión activa.");
-      const actualizado = await solicitarPerfil(
-        data.session.access_token,
-        "PATCH",
-        datos
-      );
-      perfilRef.current = actualizado;
-      guardarSesionOffline(data.session, actualizado);
-      setPerfil(actualizado);
-      return actualizado;
+      const usuarioId = data.session.user?.id;
+      const anterior = perfilRef.current;
+      const local = { ...(anterior || {}), ...datos };
+      perfilRef.current = local;
+      guardarSesionOffline(data.session, local);
+      setPerfil(local);
+      try {
+        const actualizado = await solicitarPerfil(
+          data.session.access_token,
+          "PATCH",
+          datos
+        );
+        const fusionado = { ...local, ...actualizado };
+        limpiarPerfilPendiente();
+        perfilRef.current = fusionado;
+        guardarSesionOffline(data.session, fusionado);
+        setPerfil(fusionado);
+        return fusionado;
+      } catch (error) {
+        const sinConexion =
+          (typeof navigator !== "undefined" && navigator.onLine === false) ||
+          error?.name === "TypeError";
+        if (sinConexion) {
+          guardarPerfilPendiente(usuarioId, datos);
+          return local;
+        }
+        perfilRef.current = anterior;
+        guardarSesionOffline(data.session, anterior);
+        setPerfil(anterior);
+        throw error;
+      }
     },
     []
   );

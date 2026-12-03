@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ShieldCheck, Search, Trash2, Calendar, Plus } from "lucide-react";
+import { ShieldCheck, Search, Trash2, Calendar, Plus, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
-import { eliminarCaja, listarCajas, listarMovimientosPorCaja, registrarCaja } from "@/lib/db/repositorios";
+import { eliminarCaja, listarCajas, listarMovimientosPorCaja, registrarCaja, sellarCaja } from "@/lib/db/repositorios";
 import { GraficoVentasDias } from "@/components/modules/analisis/Graficos";
 import { generarId } from "@/lib/utilidades/formato";
 import { toast } from "sonner";
@@ -24,6 +24,14 @@ export default function Auditoria() {
   const [cajaModal, setCajaModal] = useState(false);
   const [cajaSeleccionada, setCajaSeleccionada] = useState(null);
   const [movimientosCaja, setMovimientosCaja] = useState([]);
+  const [mostrarClave, setMostrarClave] = useState(false);
+
+  function generarClaveCaja() {
+    const alfabeto = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const valores = new Uint32Array(10);
+    window.crypto.getRandomValues(valores);
+    return Array.from(valores, (valor) => alfabeto[valor % alfabeto.length]).join("");
+  }
   const datosGraficoCaja = useMemo(() => {
     const porDia = {};
     for (const mov of movimientosCaja) {
@@ -50,15 +58,16 @@ export default function Auditoria() {
     try {
       const existentes = await listarCajas();
       const secuencial = `Caja${existentes.length + 1}`;
-      const codigoCaja = `${Math.floor(1000 + Math.random() * 9000)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const codigoCaja = `CAJA-${Date.now().toString(36).toUpperCase()}`;
+      const claveCaja = generarClaveCaja();
       await registrarCaja({
         nombre: secuencial,
         codigo: codigoCaja,
-        contrasena: codigoCaja,
+        contrasena: claveCaja,
         estado: "activa",
         creador: "local",
       });
-      toast.success(`Caja ${secuencial} creada.`);
+      toast.success(`Caja ${secuencial} creada. Abre "Ver" para consultar sus credenciales.`);
       setModalCajaAbierta(false);
     } catch (error) {
       console.error(error);
@@ -66,26 +75,20 @@ export default function Auditoria() {
     }
   };
 
-  const cerrarCaja = async (id) => {
+  const sellarCajaHandler = async (id) => {
     try {
-      const cajasActuales = await listarCajas();
-      const caja = cajasActuales.find((item) => item.id === id);
-      if (!caja) return;
-      await db.cajas.put({
-        ...caja,
-        estado: "cerrada",
-        fechaCierre: new Date().toISOString(),
-      });
+      const caja = await sellarCaja(id);
       toast.success(`Caja ${caja.nombre} sellada.`);
     } catch (error) {
       console.error(error);
-      toast.error("Error al sellar la caja.");
+      toast.error(error.message || "Error al sellar la caja.");
     }
   };
 
   const abrirCajaModal = async (caja) => {
     setCajaSeleccionada(caja);
     setMovimientosCaja([]);
+    setMostrarClave(false);
     try {
       const movimientos = await listarMovimientosPorCaja(caja.id);
       setMovimientosCaja(movimientos);
@@ -97,6 +100,7 @@ export default function Auditoria() {
   };
 
   const eliminarCajaHandler = async (id) => {
+    if (!confirm("¿Eliminar esta caja? Esta acción no se puede deshacer.")) return;
     try {
       await eliminarCaja(id);
       toast.success("Caja eliminada.");
@@ -132,14 +136,19 @@ export default function Auditoria() {
                 <div>
                   <p className="font-bold">{caja.nombre}</p>
                   <p className="text-[10px] text-[var(--texto-suave)]">Usuario: {caja.codigo}</p>
-                  <p className="text-[10px] text-[var(--texto-suave)]">Clave: {caja.contrasena}</p>
+                  <p className="text-[10px] text-[var(--texto-suave)]">Estado: {caja.estado}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Boton variante="secundario" onClick={() => abrirCajaModal(caja)}>
                     Ver
                   </Boton>
+                  {caja.estado === "activa" ? (
+                    <Boton variante="secundario" onClick={() => sellarCajaHandler(caja.id)}>
+                      Sellar
+                    </Boton>
+                  ) : null}
                   <Boton variante="peligro" onClick={() => eliminarCajaHandler(caja.id)}>
-                    Cerrar
+                    Eliminar
                   </Boton>
                 </div>
               </div>
@@ -173,8 +182,20 @@ export default function Auditoria() {
             <div>
               <strong>Usuario:</strong> {cajaSeleccionada.codigo}
             </div>
-            <div>
-              <strong>Clave:</strong> {cajaSeleccionada.contrasena}
+            <div className="flex items-center gap-2">
+              <LockKeyhole className="h-3.5 w-3.5 text-[var(--texto-tenue)]" />
+              <strong>Clave:</strong>
+              <span className="font-mono">
+                {mostrarClave ? cajaSeleccionada.contrasena : "••••••••••"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMostrarClave((valor) => !valor)}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[var(--primario-fuerte)] hover:bg-[var(--superficie-3)]"
+              >
+                {mostrarClave ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {mostrarClave ? "Ocultar" : "Mostrar"}
+              </button>
             </div>
             <div>
               <strong>Estado:</strong> {cajaSeleccionada.estado}

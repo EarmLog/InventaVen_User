@@ -5,7 +5,7 @@ const withSerwist = withSerwistInit({
   swDest: "public/sw.js",
   additionalPrecacheEntries: [{ url: "/offline", revision: crypto.randomUUID() }],
   disable: process.env.NODE_ENV === "development",
-  reloadOnOnline: true,
+  reloadOnOnline: false,
 });
 
 /** @type {import("next").NextConfig} */

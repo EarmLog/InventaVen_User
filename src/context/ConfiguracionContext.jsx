@@ -10,6 +10,11 @@ import {
 } from "react";
 import { useSesion } from "@/context/SesionContext";
 import { solicitarConfiguracion } from "@/lib/api/auth";
+import {
+  eliminarCambiosColaConfiguracion,
+  guardarColaConfiguracion,
+  leerColaConfiguracion,
+} from "@/lib/configuracionOffline";
 import { guardarAjustes, obtenerAjustes } from "@/lib/db/repositorios";
 import {
   CLAVES_CONFIGURACION_NUBE,
@@ -38,7 +43,9 @@ export function ProveedorConfiguracion({ children }) {
   const aplicandoRemoto = useRef(false);
   const pendientes = useRef({});
   const temporizador = useRef(null);
+  const reintento = useRef(null);
   const cargandoRemoto = useRef(false);
+  const enviando = useRef(false);
 
   tokenRef.current = sesion?.access_token || null;
   usuarioIdRef.current = sesion?.user?.id || null;
@@ -54,20 +61,43 @@ export function ProveedorConfiguracion({ children }) {
   }, []);
 
   const enviarCambios = useCallback(async () => {
-    if (!usuarioIdRef.current || !tokenRef.current) return;
+    const usuarioId = usuarioIdRef.current;
+    if (!usuarioId || !tokenRef.current || enviando.current) return;
     const cambios = { ...pendientes.current };
-    pendientes.current = {};
     if (!Object.keys(cambios).length) return;
+
+    enviando.current = true;
     try {
       const respuesta = await solicitarConfiguracion("PATCH", cambios);
-      if (respuesta?.configuracion) setConfiguracion(respuesta.configuracion);
+      const restantes = eliminarCambiosColaConfiguracion(usuarioId, cambios);
+      if (usuarioIdRef.current !== usuarioId) return;
+      pendientes.current = restantes;
+      setConfiguracion((anterior) => ({
+        ...anterior,
+        ...(respuesta?.configuracion || {}),
+        ...restantes,
+      }));
+      if (Object.keys(restantes).length) {
+        window.clearTimeout(reintento.current);
+        reintento.current = window.setTimeout(() => enviarCambios(), 800);
+      }
     } catch {
-      Object.assign(pendientes.current, cambios);
+      if (usuarioIdRef.current === usuarioId) {
+        guardarColaConfiguracion(usuarioId, pendientes.current);
+        if (typeof navigator === "undefined" || navigator.onLine !== false) {
+          window.clearTimeout(reintento.current);
+          reintento.current = window.setTimeout(() => enviarCambios(), 60_000);
+        }
+      }
+    } finally {
+      enviando.current = false;
     }
   }, []);
 
   const recargar = useCallback(async () => {
-    if (!usuarioIdRef.current || !tokenRef.current) {
+    const usuarioId = usuarioIdRef.current;
+    if (!usuarioId || !tokenRef.current) {
+      pendientes.current = {};
       setConfiguracion(CONFIGURACION_NUBE_POR_DEFECTO);
       setCargando(false);
       setListo(true);
@@ -81,20 +111,29 @@ export function ProveedorConfiguracion({ children }) {
       const locales = respuesta?.existente
         ? {}
         : await obtenerAjustes().catch(() => ({}));
+      const pendientesLocales = leerColaConfiguracion(usuarioId);
+      pendientes.current = pendientesLocales;
       const datos = {
         ...CONFIGURACION_NUBE_POR_DEFECTO,
         ...soloClavesSincronizadas(locales),
         ...soloClavesSincronizadas(respuesta?.configuracion || {}),
+        ...pendientesLocales,
       };
       await aplicarLocalmente(datos);
       setConfiguracion(datos);
       setListo(true);
+      if (Object.keys(pendientesLocales).length) {
+        enviarCambios();
+      }
       return datos;
     } catch {
       const locales = await obtenerAjustes().catch(() => ({}));
+      const pendientesLocales = leerColaConfiguracion(usuarioId);
+      pendientes.current = pendientesLocales;
       const datos = {
         ...CONFIGURACION_NUBE_POR_DEFECTO,
         ...soloClavesSincronizadas(locales),
+        ...pendientesLocales,
       };
       setConfiguracion(datos);
       setListo(true);
@@ -103,7 +142,17 @@ export function ProveedorConfiguracion({ children }) {
       cargandoRemoto.current = false;
       setCargando(false);
     }
-  }, [aplicarLocalmente]);
+  }, [aplicarLocalmente, enviarCambios]);
+
+  useEffect(() => {
+    window.clearTimeout(temporizador.current);
+    window.clearTimeout(reintento.current);
+    if (!sesion?.user?.id) {
+      pendientes.current = {};
+      return;
+    }
+    pendientes.current = leerColaConfiguracion(sesion.user.id);
+  }, [sesion?.user?.id]);
 
   useEffect(() => {
     recargar();
@@ -116,13 +165,26 @@ export function ProveedorConfiguracion({ children }) {
       if (!Object.keys(cambios).length) return;
       setConfiguracion((anterior) => ({ ...anterior, ...cambios }));
       Object.assign(pendientes.current, cambios);
+      guardarColaConfiguracion(usuarioIdRef.current, pendientes.current);
       window.clearTimeout(temporizador.current);
       temporizador.current = window.setTimeout(enviarCambios, 500);
     }
+    function alRecuperarConexion() {
+      if (!usuarioIdRef.current || !tokenRef.current) return;
+      enviarCambios();
+    }
+    function alCambiarVisibilidad() {
+      if (document.visibilityState === "visible") alRecuperarConexion();
+    }
     window.addEventListener("inventaven-configuracion-local", alCambiar);
+    window.addEventListener("online", alRecuperarConexion);
+    document.addEventListener("visibilitychange", alCambiarVisibilidad);
     return () => {
       window.removeEventListener("inventaven-configuracion-local", alCambiar);
+      window.removeEventListener("online", alRecuperarConexion);
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
       window.clearTimeout(temporizador.current);
+      window.clearTimeout(reintento.current);
     };
   }, [enviarCambios]);
 
@@ -133,6 +195,7 @@ export function ProveedorConfiguracion({ children }) {
       setConfiguracion((anterior) => ({ ...anterior, ...filtrados }));
       await guardarAjustes(filtrados);
       Object.assign(pendientes.current, filtrados);
+      guardarColaConfiguracion(usuarioIdRef.current, pendientes.current);
       window.clearTimeout(temporizador.current);
       temporizador.current = window.setTimeout(enviarCambios, 120);
     },

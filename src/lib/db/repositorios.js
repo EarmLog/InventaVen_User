@@ -125,107 +125,127 @@ export async function guardarProducto(datos) {
   const nombre = limpiarTexto(datos.nombre, 160);
   if (!nombre) throw new Error("El nombre del producto es obligatorio.");
 
-  return db.transaction("rw", db.productos, db.secuencias, async () => {
-    const existente = datos.id ? await db.productos.get(datos.id) : null;
-    const id = datos.id || generarId();
-    const skuSolicitado = normalizarSku(datos.sku);
-    let sku = existente?.sku;
+  const productoGuardado = await db.transaction(
+    "rw",
+    db.productos,
+    db.secuencias,
+    async () => {
+      const existente = datos.id ? await db.productos.get(datos.id) : null;
+      const id = datos.id || generarId();
+      const skuSolicitado = normalizarSku(datos.sku);
+      let sku = existente?.sku;
 
-    if (skuSolicitado && skuSolicitado !== sku) {
-      const duplicado = await db.productos.where("sku").equals(skuSolicitado).first();
-      if (duplicado && duplicado.id !== id) {
-        throw new Error(
-          `El código "${skuSolicitado}" ya está registrado en "${duplicado.nombre}".`
-        );
+      if (skuSolicitado && skuSolicitado !== sku) {
+        const duplicado = await db.productos.where("sku").equals(skuSolicitado).first();
+        if (duplicado && duplicado.id !== id) {
+          throw new Error(
+            `El código "${skuSolicitado}" ya está registrado en "${duplicado.nombre}".`
+          );
+        }
+        sku = skuSolicitado;
       }
-      sku = skuSolicitado;
-    }
 
-    if (!sku) {
-      const { codigo } = await siguienteSecuenciaEnTransaccion(
-        SECUENCIAS.PRODUCTOS,
-        3
-      );
-      sku = `${baseSku(nombre)}-${codigo}`;
-    }
+      if (!sku) {
+        const { codigo } = await siguienteSecuenciaEnTransaccion(
+          SECUENCIAS.PRODUCTOS,
+          3
+        );
+        sku = `${baseSku(nombre)}-${codigo}`;
+      }
 
-    const tasaUsd = Math.max(0, limpiarNumero(datos.tasaUsd, 0));
-    let precioCompraUsd = Math.max(0, limpiarNumero(datos.precioCompraUsd, 0));
-    let precioCompraVes = Math.max(0, limpiarNumero(datos.precioCompraVes, 0));
-    let precioVentaUsd = Math.max(0, limpiarNumero(datos.precioVentaUsd, 0));
-    let precioVentaVes = Math.max(0, limpiarNumero(datos.precioVentaVes, 0));
+      const tasaUsd = Math.max(0, limpiarNumero(datos.tasaUsd, 0));
+      let precioCompraUsd = Math.max(0, limpiarNumero(datos.precioCompraUsd, 0));
+      let precioCompraVes = Math.max(0, limpiarNumero(datos.precioCompraVes, 0));
+      let precioVentaUsd = Math.max(0, limpiarNumero(datos.precioVentaUsd, 0));
+      let precioVentaVes = Math.max(0, limpiarNumero(datos.precioVentaVes, 0));
 
-    if (!precioCompraUsd && precioCompraVes && tasaUsd > 0) {
-      precioCompraUsd = redondear(precioCompraVes / tasaUsd);
-    }
-    if (!precioCompraVes && precioCompraUsd && tasaUsd > 0) {
-      precioCompraVes = redondear(precioCompraUsd * tasaUsd);
-    }
-    if (!precioVentaUsd && precioVentaVes && tasaUsd > 0) {
-      precioVentaUsd = redondear(precioVentaVes / tasaUsd);
-    }
-    if (!precioVentaVes && precioVentaUsd && tasaUsd > 0) {
-      precioVentaVes = redondear(precioVentaUsd * tasaUsd);
-    }
+      if (!precioCompraUsd && precioCompraVes && tasaUsd > 0) {
+        precioCompraUsd = redondear(precioCompraVes / tasaUsd, 4);
+      }
+      if (!precioCompraVes && precioCompraUsd && tasaUsd > 0) {
+        precioCompraVes = redondear(precioCompraUsd * tasaUsd);
+      }
+      if (!precioVentaUsd && precioVentaVes && tasaUsd > 0) {
+        precioVentaUsd = redondear(precioVentaVes / tasaUsd, 4);
+      }
+      if (!precioVentaVes && precioVentaUsd && tasaUsd > 0) {
+        precioVentaVes = redondear(precioVentaUsd * tasaUsd);
+      }
 
-    if (!precioVentaUsd || !precioVentaVes) {
-      throw new Error("Debes indicar un precio de venta válido.");
+      if (!precioVentaUsd || !precioVentaVes) {
+        throw new Error("Debes indicar un precio de venta válido.");
+      }
+
+      const productoBase = {
+        ...existente,
+        ...datos,
+        id,
+        sku,
+        nombre,
+        descripcion: limpiarTexto(datos.descripcion, 500),
+        categoria: limpiarTexto(datos.categoria, 80) || "Otros",
+        tipoEmpaque: datos.tipoEmpaque === "bulto" ? "bulto" : "unidad",
+        unidadesPorBulto:
+          datos.tipoEmpaque === "bulto"
+            ? Math.max(1, Math.round(limpiarNumero(datos.unidadesPorBulto, 1)))
+            : 1,
+        precioCompraUsd,
+        precioCompraVes,
+        precioVentaUsd,
+        precioVentaVes,
+        tasaUsd,
+        stockMinimo: Math.max(0, limpiarNumero(datos.stockMinimo, 0)),
+        activo: datos.activo !== false,
+        visibleTienda: Boolean(datos.visibleTienda),
+        imagenRuta: datos.imagenRuta ?? existente?.imagenRuta ?? null,
+        imagenToken: datos.imagenToken ?? existente?.imagenToken ?? null,
+        ofertaActiva: Boolean(datos.ofertaActiva),
+        ofertaCantidad: Math.max(1, Math.round(limpiarNumero(datos.ofertaCantidad, 1))),
+        ofertaDescuento: Math.min(
+          100,
+          Math.max(0, limpiarNumero(datos.ofertaDescuento, 0))
+        ),
+        creadoEn: existente?.creadoEn || ahora,
+        actualizadoEn: ahora,
+        fechaRenovacion: existente?.fechaRenovacion || ahora,
+        proveedorId: datos.proveedorId || null,
+        proveedorNombre: datos.proveedorNombre || null,
+      };
+
+      const variantes = normalizarVariantes(productoBase, existente?.variantes || []);
+      productoBase.variantes = variantes;
+      productoBase.stock =
+        variantes.length > 0
+          ? redondear(
+              variantes.reduce((total, variante) => total + variante.stock, 0),
+              3
+            )
+          : Math.max(0, limpiarNumero(datos.stock, 0));
+
+      await db.productos.put(productoBase);
+      return productoBase;
     }
+  );
 
-    const productoBase = {
-      ...existente,
-      ...datos,
-      id,
-      sku,
-      nombre,
-      descripcion: limpiarTexto(datos.descripcion, 500),
-      categoria: limpiarTexto(datos.categoria, 80) || "Otros",
-      tipoEmpaque: datos.tipoEmpaque === "bulto" ? "bulto" : "unidad",
-      unidadesPorBulto:
-        datos.tipoEmpaque === "bulto"
-          ? Math.max(1, Math.round(limpiarNumero(datos.unidadesPorBulto, 1)))
-          : 1,
-      precioCompraUsd,
-      precioCompraVes,
-      precioVentaUsd,
-      precioVentaVes,
-      tasaUsd,
-      stockMinimo: Math.max(0, limpiarNumero(datos.stockMinimo, 0)),
-      activo: datos.activo !== false,
-      visibleTienda: Boolean(datos.visibleTienda),
-      imagenRuta: datos.imagenRuta ?? existente?.imagenRuta ?? null,
-      imagenToken: datos.imagenToken ?? existente?.imagenToken ?? null,
-      ofertaActiva: Boolean(datos.ofertaActiva),
-      ofertaCantidad: Math.max(1, Math.round(limpiarNumero(datos.ofertaCantidad, 1))),
-      ofertaDescuento: Math.min(
-        100,
-        Math.max(0, limpiarNumero(datos.ofertaDescuento, 0))
-      ),
-      creadoEn: existente?.creadoEn || ahora,
-      actualizadoEn: ahora,
-      fechaRenovacion: existente?.fechaRenovacion || ahora,
-      proveedorId: datos.proveedorId || null,
-      proveedorNombre: datos.proveedorNombre || null,
-    };
-
-    const variantes = normalizarVariantes(productoBase, existente?.variantes || []);
-    productoBase.variantes = variantes;
-    productoBase.stock =
-      variantes.length > 0
-        ? redondear(
-            variantes.reduce((total, variante) => total + variante.stock, 0),
-            3
-          )
-        : Math.max(0, limpiarNumero(datos.stock, 0));
-
-    await db.productos.put(productoBase);
-    return productoBase;
+  await registrarAuditoriaSegura({
+    accion: datos.id ? "editar_producto" : "crear_producto",
+    entidad: "producto",
+    entidadId: productoGuardado.id,
+    detalle: `${productoGuardado.nombre} (${productoGuardado.sku}).`,
   });
+  return productoGuardado;
 }
 
 export async function eliminarProducto(id) {
   validarBaseDatos();
+  const producto = await db.productos.get(id);
   await db.productos.delete(id);
+  await registrarAuditoriaSegura({
+    accion: "eliminar_producto",
+    entidad: "producto",
+    entidadId: id,
+    detalle: producto ? `${producto.nombre} (${producto.sku}).` : "Producto eliminado.",
+  });
 }
 
 export async function renovarStock({
@@ -242,7 +262,7 @@ export async function renovarStock({
     throw new Error("La cantidad a renovar debe ser mayor a cero.");
   }
 
-  return db.transaction(
+  const productoRenovado = await db.transaction(
     "rw",
     db.productos,
     db.movimientos,
@@ -280,7 +300,7 @@ export async function renovarStock({
       } else if (Number.isFinite(compraVes) && compraVes > 0) {
         producto.precioCompraVes = redondear(compraVes);
         producto.precioCompraUsd =
-          tasa > 0 ? redondear(compraVes / tasa) : producto.precioCompraUsd;
+          tasa > 0 ? redondear(compraVes / tasa, 4) : producto.precioCompraUsd;
       }
       if (tasa > 0) producto.tasaUsd = tasa;
       producto.fechaRenovacion = ahora;
@@ -335,6 +355,16 @@ export async function renovarStock({
       return producto;
     }
   );
+
+  await registrarAuditoriaSegura({
+    accion: "renovar_stock",
+    entidad: "producto",
+    entidadId: productoId,
+    detalle: `${productoRenovado?.nombre || "Producto"}: +${cantidadNumero}${
+      varianteId ? " en variante" : ""
+    }.`,
+  });
+  return productoRenovado;
 }
 
 export async function registrarVenta({
@@ -632,6 +662,14 @@ export async function registrarVenta({
     negocioRif: String(ajustesLocales?.[CLAVES_AJUSTES.RIF_NEGOCIO] || ""),
   });
 
+  await registrarAuditoriaSegura({
+    accion: "registrar_venta",
+    entidad: "venta",
+    entidadId: venta.id,
+    detalle: `${venta.numeroFactura} por $${Number(venta.totalUsd || 0).toFixed(2)}${
+      venta.esCredito ? " (crédito)" : ""
+    }.`,
+  });
   return venta;
 }
 
@@ -875,7 +913,9 @@ export function calcularResumenGanancia(producto, tasaUsd = 0) {
   return calcularGanancia(
     producto?.precioCompraUsd,
     producto?.precioVentaUsd,
-    tasaUsd || producto?.tasaUsd
+    tasaUsd || producto?.tasaUsd,
+    producto?.precioCompraVes,
+    producto?.precioVentaVes
   );
 }
 
@@ -927,7 +967,14 @@ export async function registrarCaja({
     creador,
     fechaCreacion: new Date().toISOString(),
   };
-  return db.cajas.add(registro);
+  const id = await db.cajas.add(registro);
+  await registrarAuditoriaSegura({
+    accion: "crear_caja",
+    entidad: "caja",
+    entidadId: id,
+    detalle: `${nombre} creada.`,
+  });
+  return id;
 }
 
 export async function listarCajas() {
@@ -935,10 +982,33 @@ export async function listarCajas() {
   return db.cajas.orderBy("nombre").toArray();
 }
 
+export async function sellarCaja(id) {
+  validarBaseDatos();
+  if (!id) throw new Error("La caja no es válida.");
+  const caja = await db.cajas.get(id);
+  if (!caja) throw new Error("La caja no existe.");
+  const ahora = new Date().toISOString();
+  await db.cajas.put({ ...caja, estado: "cerrada", fechaCierre: ahora });
+  await registrarAuditoriaSegura({
+    accion: "sellar_caja",
+    entidad: "caja",
+    entidadId: id,
+    detalle: `${caja.nombre} sellada.`,
+  });
+  return { ...caja, estado: "cerrada", fechaCierre: ahora };
+}
+
 export async function eliminarCaja(id) {
   validarBaseDatos();
   if (!id) throw new Error("La caja no es válida.");
-  return db.cajas.delete(id);
+  const caja = await db.cajas.get(id);
+  await db.cajas.delete(id);
+  await registrarAuditoriaSegura({
+    accion: "eliminar_caja",
+    entidad: "caja",
+    entidadId: id,
+    detalle: caja ? `${caja.nombre} eliminada.` : "Caja eliminada.",
+  });
 }
 
 export async function listarMovimientosPorCaja(cajaId) {
@@ -972,13 +1042,22 @@ export async function registrarAuditoria({
   return registro;
 }
 
-export async function listarAuditorias({ usuarioId = "local" } = {}) {
+export async function listarAuditorias({ usuarioId = null } = {}) {
   validarBaseDatos();
   const coleccion = db.auditorias;
   const registros = await (usuarioId
     ? coleccion.where("usuarioId").equals(usuarioId).toArray()
     : coleccion.toArray());
   return registros.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+}
+
+async function registrarAuditoriaSegura(datos) {
+  try {
+    return await registrarAuditoria(datos);
+  } catch (error) {
+    console.warn("No se pudo registrar la auditoría:", error?.message || error);
+    return null;
+  }
 }
 
 export async function registrarOperacionEspeciale({
@@ -1066,20 +1145,26 @@ export async function registrarAbono({
   tasaUsd = 0,
   fecha = null,
   nota = "",
+  saldar = false,
 }) {
   validarBaseDatos();
   if (!deudaId) throw new Error("La deuda no es válida.");
   const montoNumero = Math.max(0, Number(monto) || 0);
-  if (montoNumero <= 0) throw new Error("El abono debe ser mayor a cero.");
+  if (montoNumero <= 0 && !saldar) {
+    throw new Error("El abono debe ser mayor a cero.");
+  }
   const tasa = Math.max(0, Number(tasaUsd) || 0);
   if (tasa <= 0) {
     throw new Error("Necesitas una tasa válida para registrar el abono.");
   }
   const monedaValida = moneda === "USD" ? "USD" : "VES";
-  const montoUsd = redondear(monedaValida === "USD" ? montoNumero : montoNumero / tasa);
+  const montoUsd = redondear(
+    monedaValida === "USD" ? montoNumero : montoNumero / tasa,
+    4
+  );
   const montoVes = redondear(monedaValida === "VES" ? montoNumero : montoNumero * tasa);
 
-  return db.transaction(
+  const resultado = await db.transaction(
     "rw",
     db.deudas,
     db.abonos,
@@ -1095,17 +1180,45 @@ export async function registrarAbono({
         CLAVES_AJUSTES.ACTUALIZAR_SALDOS_DEUDOR_DOLAR
       );
       const actualizarPorDolar = Boolean(ajusteDolar?.valor);
-      const saldoUsd = Math.max(0, redondear(Number(deuda.saldoUsd) - montoUsd));
-      const saldoVes = actualizarPorDolar
-        ? redondear(saldoUsd * tasa)
-        : Math.max(0, redondear(Number(deuda.saldoVes) - montoVes));
+      const saldoUsdAnterior = Math.max(0, redondear(Number(deuda.saldoUsd) || 0, 4));
+      const saldoVesAnterior = Math.max(0, redondear(Number(deuda.saldoVes) || 0));
+      const saldoVesReferencia = actualizarPorDolar
+        ? saldoUsdAnterior * tasa
+        : saldoVesAnterior;
+
+      if (
+        !saldar &&
+        (montoUsd > saldoUsdAnterior + 0.0001 ||
+          montoVes > saldoVesReferencia + 0.01)
+      ) {
+        throw new Error("El abono no puede superar el saldo pendiente.");
+      }
+
+      const montoUsdAplicado = saldar ? saldoUsdAnterior : montoUsd;
+      const montoVesAplicado = saldar
+        ? saldoVesAnterior || redondear(saldoUsdAnterior * tasa)
+        : montoVes;
+
+      let saldoUsd = Math.max(
+        0,
+        redondear(saldoUsdAnterior - montoUsdAplicado, 4)
+      );
+      let saldoVes = saldar
+        ? 0
+        : actualizarPorDolar
+          ? redondear(saldoUsd * tasa)
+          : Math.max(0, redondear(saldoVesAnterior - montoVesAplicado));
+      const liquidada = saldar || saldoUsd <= 0.0001 || saldoVes <= 0.01;
+      if (liquidada) {
+        saldoUsd = 0;
+        saldoVes = 0;
+      }
       const capitalUsd = Number(deuda.capitalUsd) || 0;
-      const estado =
-        saldoUsd <= 0.005
-          ? "pagada"
-          : saldoUsd < capitalUsd - 0.005
-            ? "parcial"
-            : "pendiente";
+      const estado = liquidada
+        ? "pagada"
+        : saldoUsd < capitalUsd - 0.005
+          ? "parcial"
+          : "pendiente";
       const ahora = new Date().toISOString();
       const deudaActualizada = {
         ...deuda,
@@ -1123,10 +1236,10 @@ export async function registrarAbono({
         deudaId,
         clienteId: deuda.clienteId,
         ventaId: deuda.ventaId,
-        monto: montoNumero,
+        monto: monedaValida === "USD" ? montoUsdAplicado : montoVesAplicado,
         moneda: monedaValida,
-        montoUsd,
-        montoVes,
+        montoUsd: montoUsdAplicado,
+        montoVes: montoVesAplicado,
         metodoPago,
         tasaUsd: tasa,
         fecha: fecha || ahora,
@@ -1144,7 +1257,25 @@ export async function registrarAbono({
       return { abono, deuda: deudaActualizada };
     }
   );
+
+  await registrarAuditoriaSegura({
+    accion: saldar ? "saldar_deuda" : "registrar_abono",
+    entidad: "deuda",
+    entidadId: deudaId,
+    detalle: `${saldar ? "Deuda saldada" : "Abono registrado"} por ${formatearMontoAbono(
+      resultado?.abono
+    )}.`,
+  });
+
+  return resultado;
 }
+
+function formatearMontoAbono(abono) {
+  if (!abono) return "monto no disponible";
+  const monto = Number(abono.monto) || 0;
+  return `${abono.moneda === "USD" ? "$" : "Bs."} ${monto.toFixed(2)}`;
+}
+
 
 export async function actualizarSaldosDeudoresPorTasa(nuevaTasa) {
   validarBaseDatos();

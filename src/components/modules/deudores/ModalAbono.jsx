@@ -61,7 +61,10 @@ export default function ModalAbono({ abierto, deuda, tasa, onCerrar, onGuardado 
       setError("El monto del abono debe ser mayor a cero.");
       return;
     }
-    if (equivalenteUsd > saldoUsd + 0.01) {
+    if (
+      equivalenteUsd > saldoUsd + 0.001 ||
+      equivalenteVes > saldoVes + 0.01
+    ) {
       setError("El abono supera el saldo pendiente de la deuda.");
       return;
     }
@@ -97,7 +100,7 @@ export default function ModalAbono({ abierto, deuda, tasa, onCerrar, onGuardado 
     <Modal
       abierto={abierto && Boolean(deuda)}
       onCerrar={onCerrar}
-      titulo="Restar abono"
+      titulo="Registrar abono"
       descripcion={deuda?.codigo ? `${deuda.codigo} · ${formatearUsd(saldoUsd)} pendientes` : ""}
       ancho="md"
       bloqueado={guardando}

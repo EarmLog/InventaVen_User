@@ -115,6 +115,13 @@ export default function ModalCobro({
 
   const vueltoVes = redondear(recibidoVes - totales.totalVes);
   const faltante = esEfectivo && vueltoVes < 0;
+  const faltaCliente = esDeuda && !clienteNombre.trim();
+  const puedeConfirmar = !procesando && !faltante && !faltaCliente;
+
+  useEffect(() => {
+    if (!abierto) return;
+    setError("");
+  }, [abierto, monto, moneda, tipoPago, clienteNombre]);
 
   function seleccionarCliente(id) {
     setClienteId(id);
@@ -197,7 +204,7 @@ export default function ModalCobro({
           <Boton variante="secundario" onClick={onCerrar} disabled={procesando}>
             Volver al carrito
           </Boton>
-          <Boton onClick={cobrar} cargando={procesando}>
+          <Boton onClick={cobrar} cargando={procesando} disabled={!puedeConfirmar}>
             {esDeuda ? (
               <HandCoins className="h-4 w-4" />
             ) : (

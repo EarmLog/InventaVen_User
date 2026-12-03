@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MessageCircle, PackageOpen, Store } from "lucide-react";
 import { formatearFecha, formatearVes } from "@/lib/utilidades/formato";
 import { estadoHorario } from "@/lib/utilidades/horario.js";
+import { telefonoWhatsapp } from "@/lib/tiendaPublica";
 import ModalDetalleProductoPublico from "./ModalDetalleProductoPublico";
 import TarjetaProductoPublico from "./TarjetaProductoPublico";
 
@@ -20,7 +21,7 @@ export default function VistaPreviaTienda({
   productos,
 }) {
   const [productoSeleccionado, setProductoSeleccionado] = useState(null);
-  const telefonoLimpio = String(telefono || "").replace(/\D/g, "");
+  const telefonoLimpio = telefonoWhatsapp(telefono);
   const enlaceWhatsapp = telefonoLimpio ? `https://wa.me/${telefonoLimpio}` : "";
   const lista = Array.isArray(productos) ? productos : [];
   const detalle = [

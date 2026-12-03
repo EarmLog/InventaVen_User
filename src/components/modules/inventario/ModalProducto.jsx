@@ -150,7 +150,13 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     formulario.monedaVenta,
     tasaUsada
   );
-  const ganancia = calcularGanancia(compra.usd, venta.usd, tasaUsada);
+  const ganancia = calcularGanancia(
+    compra.usd,
+    venta.usd,
+    tasaUsada,
+    compra.ves,
+    venta.ves
+  );
   const skuPreview = esEdicion
     ? producto.sku
     : `${baseSku(formulario.nombre)}-${numeracionCorrelativa(siguienteNumero, 3)}`;
@@ -318,7 +324,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
               precioVentaVes: precioVes,
               precioVentaUsd:
                 precioVes > 0 && tasaUsada > 0
-                  ? redondear(precioVes / tasaUsada)
+                  ? redondear(precioVes / tasaUsada, 4)
                   : 0,
               activo: variante.activo !== false,
             };

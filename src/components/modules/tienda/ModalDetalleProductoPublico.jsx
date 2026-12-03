@@ -14,12 +14,7 @@ import {
   formatearUsd,
   formatearVes,
 } from "@/lib/utilidades/formato";
-
-function limpiarDigitos(valor) {
-  return String(valor ?? "")
-    .replace(/\D/g, "")
-    .slice(0, 20);
-}
+import { telefonoWhatsapp } from "@/lib/tiendaPublica";
 
 function limpiarUsuario(valor, permitirPunto = false) {
   let texto = String(valor ?? "")
@@ -128,7 +123,7 @@ export default function ModalDetalleProductoPublico({
   ).filter((variante) => variante && variante.activo !== false);
 
   const nombreNegocio = String(contactos?.nombreNegocio || "").trim();
-  const telefono = limpiarDigitos(contactos?.telefono);
+  const telefono = telefonoWhatsapp(contactos?.telefono);
   const usuarioTelegram = limpiarUsuario(contactos?.telegram);
   const usuarioInstagram = limpiarUsuario(contactos?.instagram, true);
   const correo = limpiarCorreo(contactos?.correoContacto);
@@ -150,7 +145,7 @@ export default function ModalDetalleProductoPublico({
     telefono
       ? {
           etiqueta: "Llamar",
-          href: `tel:${telefono}`,
+          href: `tel:+${telefono}`,
           icono: Phone,
           clase: "border border-[var(--borde)] bg-[var(--superficie-2)] text-[var(--texto)] hover:bg-[var(--superficie-3)]",
           externo: false,

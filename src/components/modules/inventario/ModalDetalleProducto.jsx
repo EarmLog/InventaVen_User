@@ -28,7 +28,9 @@ export default function ModalDetalleProducto({
   const ganancia = calcularGanancia(
     producto.precioCompraUsd,
     producto.precioVentaUsd,
-    producto.tasaUsd
+    producto.tasaUsd,
+    producto.precioCompraVes,
+    producto.precioVentaVes
   );
 
   return (
