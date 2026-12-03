@@ -1,28 +1,40 @@
 "use client";
 
 import { PackageOpen } from "lucide-react";
-import { formatearUsd, formatearVes } from "@/lib/utilidades/formato";
+import {
+  formatearNumero,
+  formatearUsd,
+  formatearVes,
+} from "@/lib/utilidades/formato";
 
-function obtenerEtiquetaStock(stock) {
+function obtenerEtiquetaStock(stock, mostrarNumero) {
   if (stock === null || stock === undefined || stock === "") return "";
   const numero = Number(stock);
   if (!Number.isFinite(numero)) return "";
   if (numero <= 0) return "Agotado";
+  if (mostrarNumero) return `${formatearNumero(numero)} und.`;
   if (numero <= 5) return "Últimas unidades";
   return "";
 }
 
-export default function TarjetaProductoPublico({ producto, onAbrir }) {
+function claseStock(etiqueta) {
+  if (etiqueta === "Agotado") {
+    return "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300";
+  }
+  if (etiqueta.includes("und.")) {
+    return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300";
+  }
+  return "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300";
+}
+
+export default function TarjetaProductoPublico({ producto, mostrarStock, onAbrir }) {
   const nombre = String(producto?.nombre || "Producto");
   const categoria = String(producto?.categoria || "").trim();
   const imagenUrl = String(producto?.imagenUrl || "").trim();
   const precioVes = Number(producto?.precioVes) || 0;
   const precioUsd = Number(producto?.precioUsd) || 0;
-  const etiquetaStock = obtenerEtiquetaStock(producto?.stock);
-  const claseStock =
-    etiquetaStock === "Agotado"
-      ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300"
-      : "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300";
+  const etiquetaStock = obtenerEtiquetaStock(producto?.stock, Boolean(mostrarStock));
+  const claseEtiquetaStock = claseStock(etiquetaStock);
 
   return (
     <button
@@ -55,7 +67,7 @@ export default function TarjetaProductoPublico({ producto, onAbrir }) {
         ) : null}
         {etiquetaStock ? (
           <span
-            className={`pointer-events-none absolute right-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-md px-2 py-0.5 text-[9px] font-extrabold shadow-sm ${claseStock}`}
+            className={`pointer-events-none absolute right-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-md px-2 py-0.5 text-[9px] font-extrabold shadow-sm ${claseEtiquetaStock}`}
           >
             {etiquetaStock}
           </span>

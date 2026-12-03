@@ -5,21 +5,16 @@ import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   Building2,
-  Clock3,
   Cloud,
   CloudDownload,
   CloudUpload,
-  Copy,
   Download,
-  ExternalLink,
   HardDrive,
   KeyRound,
-  Link2,
   LogOut,
   Moon,
   RefreshCw,
   RotateCcw,
-  Share2,
   Sun,
   Users,
   Wifi,
@@ -27,10 +22,6 @@ import {
 import { toast } from "sonner";
 import { db } from "@/lib/db/baseDatos";
 import { useSesion } from "@/context/SesionContext";
-import {
-  leerRespuestaAutenticada,
-  obtenerEncabezadosAutenticados,
-} from "@/lib/api/auth";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
@@ -50,7 +41,6 @@ import {
 } from "@/lib/db/respaldoNube";
 import {
   guardarAjuste,
-  guardarAjustes,
   recalcularPreciosYSaldosForzados,
 } from "@/lib/db/repositorios";
 import { validarContrasena } from "@/lib/seguridad/contrasena";
@@ -74,11 +64,6 @@ import {
   formatearVes,
   limpiarTexto,
 } from "@/lib/utilidades/formato";
-import {
-  normalizarSlug,
-  urlTienda as construirUrlTienda,
-} from "@/lib/tiendaPublica";
-
 function formatearTamano(bytes) {
   const valor = Number(bytes) || 0;
   if (valor < 1024) return `${valor} B`;
@@ -94,7 +79,6 @@ export default function PaginaConfiguracion() {
     actualizarPerfil,
     cambiarClave,
     cerrarSesion,
-    abrirOnboarding,
   } = useSesion();
   const {
     tasa,
@@ -120,17 +104,6 @@ export default function PaginaConfiguracion() {
   const [direccion, setDireccion] = useState("");
   const [zonaPostal, setZonaPostal] = useState("");
   const [guardandoPerfil, setGuardandoPerfil] = useState(false);
-  const [telegramNegocio, setTelegramNegocio] = useState("");
-  const [instagramNegocio, setInstagramNegocio] = useState("");
-  const [correoContactoNegocio, setCorreoContactoNegocio] = useState("");
-  const [horarioNegocio, setHorarioNegocio] = useState("");
-  const [telefonoTienda, setTelefonoTienda] = useState("");
-  const [guardandoContacto, setGuardandoContacto] = useState(false);
-  const [slugTienda, setSlugTienda] = useState("");
-  const [tokenTienda, setTokenTienda] = useState("");
-  const [urlTienda, setUrlTienda] = useState("");
-  const [guardandoEnlace, setGuardandoEnlace] = useState(false);
-  const [renovandoEnlace, setRenovandoEnlace] = useState(false);
   const [recalculandoPrecios, setRecalculandoPrecios] = useState(false);
   const [tasaManual, setTasaManual] = useState("");
   const [guardandoTasaManual, setGuardandoTasaManual] = useState(false);
@@ -215,21 +188,6 @@ export default function PaginaConfiguracion() {
     );
   }, [ajustes]);
 
-  useEffect(() => {
-    setTelegramNegocio(String(ajustes[CLAVES_AJUSTES.TIENDA_TELEGRAM] || ""));
-    setInstagramNegocio(String(ajustes[CLAVES_AJUSTES.TIENDA_INSTAGRAM] || ""));
-    setCorreoContactoNegocio(
-      String(ajustes[CLAVES_AJUSTES.TIENDA_CORREO_CONTACTO] ?? perfil?.correo ?? "")
-    );
-    setHorarioNegocio(String(ajustes[CLAVES_AJUSTES.TIENDA_HORARIO] || ""));
-    setTelefonoTienda(String(ajustes[CLAVES_AJUSTES.TIENDA_TELEFONO] || ""));
-    const slug = String(ajustes[CLAVES_AJUSTES.TIENDA_SLUG] || "");
-    const token = String(ajustes[CLAVES_AJUSTES.TIENDA_TOKEN] || "");
-    setSlugTienda(slug);
-    setTokenTienda(token);
-    setUrlTienda(token && slug ? construirUrlTienda(slug, token) : "");
-  }, [ajustes, perfil?.correo]);
-
   function alternarSeccion(id) {
     setSeccionAbierta((actual) => (actual === id ? null : id));
   }
@@ -297,107 +255,6 @@ export default function PaginaConfiguracion() {
     } finally {
       setGuardandoPerfil(false);
     }
-  }
-
-  async function guardarContactoTienda() {
-    const telegram = String(telegramNegocio).trim();
-    const instagram = String(instagramNegocio).trim();
-    const correoContacto = String(correoContactoNegocio).trim();
-    const horario = String(horarioNegocio).trim();
-    const errorTelefono = validarTelefonoVe(telefonoTienda, { obligatorio: false });
-    if (errorTelefono) {
-      toast.error(errorTelefono);
-      return;
-    }
-    const telefono = limpiarTelefono(telefonoTienda);
-    setGuardandoContacto(true);
-    try {
-      await guardarAjuste(CLAVES_AJUSTES.TIENDA_TELEGRAM, telegram);
-      await guardarAjuste(CLAVES_AJUSTES.TIENDA_INSTAGRAM, instagram);
-      await guardarAjuste(CLAVES_AJUSTES.TIENDA_CORREO_CONTACTO, correoContacto);
-      await guardarAjuste(CLAVES_AJUSTES.TIENDA_HORARIO, horario);
-      await guardarAjuste(CLAVES_AJUSTES.TIENDA_TELEFONO, telefono);
-      window.dispatchEvent(new Event("inventaven-ajustes"));
-      setTelegramNegocio(telegram);
-      setInstagramNegocio(instagram);
-      setCorreoContactoNegocio(correoContacto);
-      setHorarioNegocio(horario);
-      setTelefonoTienda(telefono);
-      toast.success("Contacto y horario guardados.");
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setGuardandoContacto(false);
-    }
-  }
-
-  async function guardarEnlaceTienda(rotarToken = false) {
-    const slug = normalizarSlug(slugTienda);
-    if (!slug) {
-      toast.error("Escribe un nombre válido para el enlace de la tienda.");
-      return;
-    }
-    const errorTelefono = validarTelefonoVe(telefonoTienda, { obligatorio: false });
-    if (errorTelefono) {
-      toast.error(errorTelefono);
-      return;
-    }
-    if (rotarToken) setRenovandoEnlace(true);
-    else setGuardandoEnlace(true);
-    try {
-      const encabezados = await obtenerEncabezadosAutenticados();
-      const respuesta = await fetch("/api/tienda/enlace", {
-        method: "PATCH",
-        headers: encabezados,
-        body: JSON.stringify({ slug, rotarToken }),
-      });
-      const datos = await leerRespuestaAutenticada(respuesta);
-      const telefono = limpiarTelefono(telefonoTienda);
-      await guardarAjustes({
-        [CLAVES_AJUSTES.TIENDA_SLUG]: datos.slug,
-        [CLAVES_AJUSTES.TIENDA_TOKEN]: datos.token,
-        [CLAVES_AJUSTES.TIENDA_ACTIVA]: true,
-        [CLAVES_AJUSTES.TIENDA_TELEFONO]: telefono,
-        [CLAVES_AJUSTES.TIENDA_PUBLICADA_EN]:
-          datos.publicadaEn || new Date().toISOString(),
-      });
-      setSlugTienda(datos.slug);
-      setTokenTienda(datos.token);
-      setTelefonoTienda(telefono);
-      setUrlTienda(datos.url);
-      window.dispatchEvent(new Event("inventaven-ajustes"));
-      toast.success(
-        rotarToken
-          ? "Enlace renovado: el anterior ya no será válido."
-          : "Dirección de la tienda guardada."
-      );
-    } catch (error) {
-      toast.error(error.message || "No se pudo guardar el enlace.");
-    } finally {
-      setGuardandoEnlace(false);
-      setRenovandoEnlace(false);
-    }
-  }
-
-  async function copiarEnlaceTienda() {
-    if (!urlTienda) {
-      toast.error("Aún no hay un enlace público.");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(urlTienda);
-      toast.success("Enlace copiado al portapapeles.");
-    } catch {
-      toast.error("No se pudo copiar el enlace.");
-    }
-  }
-
-  function abrirEnlaceTienda() {
-    if (!urlTienda) {
-      toast.error("Aún no hay un enlace público.");
-      return;
-    }
-    window.open(urlTienda, "_blank", "noopener,noreferrer");
   }
 
   async function alternarAutoPrecios(activo) {
@@ -870,166 +727,9 @@ export default function PaginaConfiguracion() {
               <span className="text-[var(--texto-suave)]">Correo de la cuenta</span>
               <strong>{perfil?.correo || "—"}</strong>
             </div>
-            <Boton variante="secundario" onClick={abrirOnboarding} className="w-full">
-              Ver tutorial
-            </Boton>
             <Boton onClick={guardarNegocio} cargando={guardandoPerfil} className="w-full">
               Guardar cambios
             </Boton>
-          </div>
-        </SeccionConfiguracion>
-
-        <SeccionConfiguracion
-          id="contacto"
-          abierto={seccionAbierta === "contacto"}
-          onAlternar={alternarSeccion}
-          icono={Share2}
-          titulo="Redes sociales y horario de la tienda"
-          descripcion="Se muestran en el detalle de cada producto de tu tienda online."
-          tono="info"
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Campo etiqueta="Telegram" ayuda="Usuario o enlace, por ejemplo @minegocio">
-              <Entrada
-                value={telegramNegocio}
-                onChange={(evento) => setTelegramNegocio(evento.target.value)}
-                maxLength={32}
-                placeholder="@minegocio o https://t.me/minegocio"
-              />
-            </Campo>
-            <Campo etiqueta="Instagram" ayuda="Usuario o enlace, por ejemplo @minegocio">
-              <Entrada
-                value={instagramNegocio}
-                onChange={(evento) => setInstagramNegocio(evento.target.value)}
-                maxLength={60}
-                placeholder="@minegocio o https://instagram.com/minegocio"
-              />
-            </Campo>
-            <Campo
-              etiqueta="Correo de contacto"
-              ayuda="Se usa como botón Correo en el detalle del producto"
-            >
-              <Entrada
-                type="email"
-                value={correoContactoNegocio}
-                onChange={(evento) => setCorreoContactoNegocio(evento.target.value)}
-                maxLength={120}
-                placeholder="contacto@minegocio.com"
-              />
-            </Campo>
-            <Campo
-              etiqueta="WhatsApp de la tienda"
-              ayuda="Solo números, sin espacios ni guiones."
-            >
-              <Entrada
-                value={telefonoTienda}
-                onChange={(evento) => setTelefonoTienda(limpiarTelefono(evento.target.value))}
-                maxLength={13}
-                inputMode="numeric"
-                placeholder="04121234567"
-              />
-            </Campo>
-            <Campo
-              etiqueta={
-                <>
-                  <Clock3 className="h-3.5 w-3.5" />
-                  Horario de atención
-                </>
-              }
-              ayuda="Ejemplo: Lun-Vie 08:00-18:00; Sáb 09:00-13:00; Dom Cerrado"
-              className="sm:col-span-2"
-            >
-              <Entrada
-                value={horarioNegocio}
-                onChange={(evento) => setHorarioNegocio(evento.target.value)}
-                maxLength={240}
-              />
-            </Campo>
-          </div>
-          <Alerta tipo="info" className="mt-3">
-            Estos datos se guardan en tu configuración y se sincronizan entre dispositivos.
-            Para mostrarlos en el enlace público, pulsa Publicar cambios en Tienda online.
-          </Alerta>
-          <Boton
-            onClick={guardarContactoTienda}
-            cargando={guardandoContacto}
-            className="mt-3 w-full"
-          >
-            Guardar contacto y horario
-          </Boton>
-        </SeccionConfiguracion>
-
-        <SeccionConfiguracion
-          id="enlace"
-          abierto={seccionAbierta === "enlace"}
-          onAlternar={alternarSeccion}
-          icono={Link2}
-          titulo="Enlace de la tienda"
-          descripcion="Dirección pública y renovación de seguridad del enlace."
-          tono="info"
-        >
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-3">
-              <Campo
-                etiqueta="Slug de la tienda"
-                ayuda="Solo letras, números y guiones. Los cambios se aplican al guardar o al renovar."
-              >
-                <Entrada
-                  value={slugTienda}
-                  onChange={(evento) => setSlugTienda(normalizarSlug(evento.target.value))}
-                  maxLength={60}
-                  placeholder="mi-tienda"
-                />
-              </Campo>
-              <div className="flex flex-wrap gap-2">
-                <Boton
-                  onClick={() => guardarEnlaceTienda(false)}
-                  cargando={guardandoEnlace}
-                  disabled={!slugTienda || renovandoEnlace}
-                >
-                  <Link2 className="h-4 w-4" />
-                  Guardar enlace
-                </Boton>
-                <Boton
-                  variante="secundario"
-                  onClick={() => guardarEnlaceTienda(true)}
-                  cargando={renovandoEnlace}
-                  disabled={!slugTienda || !tokenTienda || guardandoEnlace}
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Renovar link
-                </Boton>
-                <Boton
-                  variante="secundario"
-                  onClick={copiarEnlaceTienda}
-                  disabled={!urlTienda}
-                >
-                  <Copy className="h-4 w-4" />
-                  Copiar link
-                </Boton>
-                <Boton
-                  variante="secundario"
-                  onClick={abrirEnlaceTienda}
-                  disabled={!urlTienda}
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Abrir tienda
-                </Boton>
-              </div>
-              <p className="text-[11px] text-[var(--texto-suave)]">
-                Renovar link cambia el token: el enlace anterior dejará de funcionar. Publicar
-                cambios sigue en Tienda online.
-              </p>
-            </div>
-            <div className="space-y-1 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-                <Link2 className="h-3 w-3" />
-                Enlace público
-              </p>
-              <p className="break-all font-mono text-[11px]">
-                {urlTienda || "Publica la tienda para generar el enlace."}
-              </p>
-            </div>
           </div>
         </SeccionConfiguracion>
 

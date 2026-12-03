@@ -9,7 +9,11 @@ import {
   Send,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { formatearUsd, formatearVes } from "@/lib/utilidades/formato";
+import {
+  formatearNumero,
+  formatearUsd,
+  formatearVes,
+} from "@/lib/utilidades/formato";
 
 function limpiarDigitos(valor) {
   return String(valor ?? "")
@@ -52,13 +56,14 @@ function limpiarCorreo(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) ? correo : "";
 }
 
-function datosStock(stock) {
+function datosStock(stock, mostrarNumero = false) {
   if (stock === null || stock === undefined || stock === "") {
     return { numero: null, etiqueta: "" };
   }
   const numero = Number(stock);
   if (!Number.isFinite(numero)) return { numero: null, etiqueta: "" };
   if (numero <= 0) return { numero, etiqueta: "Agotado" };
+  if (mostrarNumero) return { numero, etiqueta: `${formatearNumero(numero)} und.` };
   if (numero <= 5) return { numero, etiqueta: "Últimas unidades" };
   return { numero, etiqueta: "Disponible" };
 }
@@ -104,6 +109,7 @@ function precioDiferente(variante, precioVesBase, precioUsdBase) {
 export default function ModalDetalleProductoPublico({
   abierto,
   producto,
+  mostrarStock,
   contactos,
   onCerrar,
 }) {
@@ -116,7 +122,7 @@ export default function ModalDetalleProductoPublico({
   const sku = String(producto.sku || "").trim();
   const precioVes = Number(producto.precioVes) || 0;
   const precioUsd = Number(producto.precioUsd) || 0;
-  const stock = datosStock(producto.stock);
+  const stock = datosStock(producto.stock, Boolean(mostrarStock));
   const variantes = (
     Array.isArray(producto.variantes) ? producto.variantes : []
   ).filter((variante) => variante && variante.activo !== false);
@@ -282,7 +288,7 @@ export default function ModalDetalleProductoPublico({
               {variantes.map((variante, indice) => {
                 const nombreVariante = String(variante.nombre || "Variante");
                 const skuVariante = String(variante.sku || "").trim();
-                const stockVariante = datosStock(variante.stock);
+                const stockVariante = datosStock(variante.stock, Boolean(mostrarStock));
                 const precioVariante = precioDiferente(
                   variante,
                   precioVes,
@@ -301,7 +307,9 @@ export default function ModalDetalleProductoPublico({
                     </span>
                     <span className="text-[var(--texto-suave)]">
                       {stockVariante.etiqueta === "Disponible"
-                        ? `${stockVariante.numero} und.`
+                        ? mostrarStock
+                          ? `${stockVariante.numero} und.`
+                          : "Disponible"
                         : stockVariante.etiqueta || "—"}
                     </span>
                     <span className="font-semibold text-emerald-700 dark:text-emerald-400">

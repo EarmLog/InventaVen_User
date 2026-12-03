@@ -166,10 +166,6 @@ export async function PATCH(request) {
       "negocioRegistrado"
     );
     const tieneSufijo = Object.prototype.hasOwnProperty.call(cuerpo, "sufijoLegal");
-    const tieneOnboarding = Object.prototype.hasOwnProperty.call(
-      cuerpo,
-      "onboardingVisto"
-    );
 
     let nombreBase = tieneNombre
       ? String(cuerpo.nombreNegocio ?? "")
@@ -294,10 +290,6 @@ export async function PATCH(request) {
       direccion: direccion || "",
       zona_postal: zonaPostal || "",
     };
-    if (tieneOnboarding) {
-      metadatosActualizados.onboardingVisto = Boolean(cuerpo.onboardingVisto);
-    }
-
     try {
       const { error: errorMetadata } = await cliente.auth.admin.updateUserById(
         usuario.id,

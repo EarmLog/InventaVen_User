@@ -10,7 +10,6 @@ import { useSesion } from "@/context/SesionContext";
 import { solicitarConfiguracion } from "@/lib/api/auth";
 import BarraLateral from "@/components/layout/BarraLateral";
 import BarraSuperior from "@/components/layout/BarraSuperior";
-import ModalBienvenida from "@/components/modules/onboarding/ModalBienvenida";
 import IndicadorConexion from "@/components/ui/IndicadorConexion";
 import { asegurarDatosIniciales, configurarBaseDatosUsuario } from "@/lib/db/baseDatos";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
@@ -46,9 +45,9 @@ function PantallaCargando({ texto = "Preparando tu panel..." }) {
 
 function ContenidoPanel({ children }) {
   const router = useRouter();
-  const { sesion, perfil, cargandoPerfil, refrescarPerfil, onboardingAbierto, setOnboardingAbierto, abrirOnboarding, cerrarOnboarding, marcarOnboardingCompletado } = useSesion();
+  const { sesion, perfil, cargandoPerfil, refrescarPerfil } = useSesion();
   const { tasa } = useTasa();
-  const { configuracion, listo, recargar } = useConfiguracion();
+  const { listo, recargar } = useConfiguracion();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [autoPrecios, setAutoPrecios] = useState(false);
   const [ultimaTasaAplicada, setUltimaTasaAplicada] = useState(null);
@@ -77,14 +76,14 @@ function ContenidoPanel({ children }) {
         autoRestaurado.current = true;
         try {
           const ajustes = await obtenerAjustes();
-          if (!ajustes[CLAVES_AJUSTES.ONBOARDING_VISTO]) {
+          if (!ajustes[CLAVES_AJUSTES.INICIO_CONFIGURADO]) {
             const copias = await listarRespaldosNube().catch(() => []);
             const ultima = copias[0];
             if (ultima) {
               const blob = await descargarRespaldoNube(ultima.nombre);
               await restaurarRespaldo(blob, { reemplazar: true });
               const datosRestaurados = {
-                [CLAVES_AJUSTES.ONBOARDING_VISTO]: true,
+                [CLAVES_AJUSTES.INICIO_CONFIGURADO]: true,
                 [CLAVES_AJUSTES.COPIA_NUBE_ACTIVA]: true,
                 [CLAVES_AJUSTES.COPIA_NUBE_ULTIMA]: ultima.nombre,
                 [CLAVES_AJUSTES.COPIA_NUBE_ULTIMA_FECHA]: new Date().toISOString(),
@@ -109,12 +108,18 @@ function ContenidoPanel({ children }) {
       if (!activo) return;
       copiasHabilitadasRef.current = true;
       refrescarPerfil();
-      if (sesion.user?.email === "demo.inventaven2026@gmail.com" && !restauradoAhora) {
-        const ajustesDemo = await obtenerAjustes();
-        if (!ajustesDemo[CLAVES_AJUSTES.ONBOARDING_VISTO]) {
-          import("@/lib/db/demoSemilla").then(({ sembrarDatosDemo }) => {
-            sembrarDatosDemo().catch(() => null);
-          });
+      if (!restauradoAhora) {
+        const ajustesIniciales = await obtenerAjustes();
+        if (!ajustesIniciales[CLAVES_AJUSTES.INICIO_CONFIGURADO]) {
+          if (sesion.user?.email === "demo.inventaven2026@gmail.com") {
+            await import("@/lib/db/demoSemilla").then(({ sembrarDatosDemo }) =>
+              sembrarDatosDemo().catch(() => null)
+            );
+          }
+          const datosIniciales = { [CLAVES_AJUSTES.INICIO_CONFIGURADO]: true };
+          await guardarAjustes(datosIniciales);
+          await solicitarConfiguracion("PATCH", datosIniciales).catch(() => null);
+          window.dispatchEvent(new Event("inventaven-ajustes"));
         }
       }
 
@@ -163,13 +168,6 @@ function ContenidoPanel({ children }) {
       window.removeEventListener("inventaven-ajustes", alCambiar);
     };
   }, []);
-
-  useEffect(() => {
-    if (!sesion || !listo) return;
-    setOnboardingAbierto(
-      !configuracion[CLAVES_AJUSTES.ONBOARDING_VISTO] && !perfil?.onboardingVisto
-    );
-  }, [sesion, listo, configuracion, perfil?.onboardingVisto, setOnboardingAbierto]);
 
   useEffect(() => {
     if (!autoPrecios || !tasa || !sesion) return;
@@ -234,7 +232,6 @@ function ContenidoPanel({ children }) {
           dispositivo
         </footer>
       </div>
-      <ModalBienvenida abierto={onboardingAbierto} onCerrar={cerrarOnboarding} />
       <IndicadorConexion />
     </div>
   );

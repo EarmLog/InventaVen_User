@@ -107,6 +107,19 @@ export function validarPayloadCatalogo(cuerpo) {
   const instagram = limpiarInstagram(cuerpo.instagram);
   const correoContacto = limpiarCorreo(cuerpo.correoContacto);
   const horario = limpiarTexto(cuerpo.horario, 240) || null;
+  const horaApertura = /^([01]\d|2[0-3]):[0-5]\d$/.test(
+    String(cuerpo.horaApertura || "")
+  )
+    ? String(cuerpo.horaApertura)
+    : null;
+  const horaCierre = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(cuerpo.horaCierre || ""))
+    ? String(cuerpo.horaCierre)
+    : null;
+  const mostrarStock =
+    cuerpo.mostrarStock === true ||
+    cuerpo.mostrarStock === "true" ||
+    cuerpo.mostrarStock === 1 ||
+    cuerpo.mostrarStock === "1";
 
   const tasa = Number(cuerpo.tasa);
   if (!Number.isFinite(tasa) || tasa <= 0) {
@@ -243,6 +256,9 @@ export function validarPayloadCatalogo(cuerpo) {
       instagram,
       correoContacto,
       horario,
+      horaApertura,
+      horaCierre,
+      mostrarStock,
       tasa,
       productos,
     },

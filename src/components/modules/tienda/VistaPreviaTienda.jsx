@@ -14,6 +14,7 @@ export default function VistaPreviaTienda({
   instagram,
   correoContacto,
   horario,
+  mostrarStock,
   tasa,
   publicadaEn,
   productos,
@@ -113,6 +114,7 @@ export default function VistaPreviaTienda({
                 <TarjetaProductoPublico
                   key={producto.id || producto.nombre}
                   producto={producto}
+                  mostrarStock={Boolean(mostrarStock)}
                   onAbrir={setProductoSeleccionado}
                 />
               ))}
@@ -138,6 +140,7 @@ export default function VistaPreviaTienda({
       <ModalDetalleProductoPublico
         abierto={Boolean(productoSeleccionado)}
         producto={productoSeleccionado}
+        mostrarStock={Boolean(mostrarStock)}
         contactos={{
           nombreNegocio,
           telefono,

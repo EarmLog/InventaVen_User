@@ -290,6 +290,7 @@ export default function PaginaTienda() {
               <TarjetaProductoPublico
                 key={producto.id || producto.nombre}
                 producto={producto}
+                mostrarStock={Boolean(datos?.mostrarStock)}
                 onAbrir={setProductoSeleccionado}
               />
             ))}
@@ -314,6 +315,7 @@ export default function PaginaTienda() {
       <ModalDetalleProductoPublico
         abierto={Boolean(productoSeleccionado)}
         producto={productoSeleccionado}
+        mostrarStock={Boolean(datos?.mostrarStock)}
         contactos={{
           telefono: datos?.telefono,
           telegram: datos?.telegram,

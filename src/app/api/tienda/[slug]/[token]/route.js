@@ -42,7 +42,7 @@ export async function GET(request, { params }) {
     const { data: tienda, error: errorTienda } = await cliente
       .from("tiendas_publicas")
       .select(
-        "usuario_id, nombre_negocio, telefono, telegram, instagram, correo_contacto, horario, tasa_publicada, actualizado_en"
+        "usuario_id, nombre_negocio, telefono, telegram, instagram, correo_contacto, horario, hora_apertura, hora_cierre, mostrar_stock, tasa_publicada, actualizado_en"
       )
       .eq("slug", slug)
       .eq("token", token.toLowerCase())
@@ -70,6 +70,9 @@ export async function GET(request, { params }) {
         instagram: tienda.instagram || "",
         correoContacto: tienda.correo_contacto || "",
         horario: tienda.horario || "",
+        horaApertura: tienda.hora_apertura || "",
+        horaCierre: tienda.hora_cierre || "",
+        mostrarStock: Boolean(tienda.mostrar_stock),
         tasa: Number(tienda.tasa_publicada) || 0,
         publicadaEn: tienda.actualizado_en,
         productos: (productos || []).map((producto) => {

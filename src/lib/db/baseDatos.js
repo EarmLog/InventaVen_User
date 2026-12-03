@@ -118,6 +118,19 @@ class BaseDatosInventaVen extends Dexie {
       .upgrade(async (transaccion) => {
         await transaccion.table("imagenesProducto").clear();
       });
+    this.version(8).upgrade(async (transaccion) => {
+      const ajustes = transaccion.table("ajustes");
+      const anterior = await ajustes.get("onboardingVisto");
+      if (!anterior) return;
+      const actual = await ajustes.get("inicioConfigurado");
+      if (!actual) {
+        await ajustes.put({
+          clave: "inicioConfigurado",
+          valor: anterior.valor === true || anterior.valor === "true",
+        });
+      }
+      await ajustes.delete("onboardingVisto");
+    });
   }
 }
 
@@ -153,7 +166,7 @@ export async function asegurarDatosIniciales() {
     { clave: CLAVES_AJUSTES.ULTIMA_ACTUALIZACION_PRECIOS, valor: null },
     { clave: CLAVES_AJUSTES.TASA_MANUAL, valor: false },
     { clave: CLAVES_AJUSTES.TASA_MANUAL_VALOR, valor: 0 },
-    { clave: CLAVES_AJUSTES.ONBOARDING_VISTO, valor: false },
+    { clave: CLAVES_AJUSTES.INICIO_CONFIGURADO, valor: false },
     { clave: CLAVES_AJUSTES.NOMBRE_NEGOCIO, valor: "" },
     { clave: CLAVES_AJUSTES.RIF_NEGOCIO, valor: "" },
     { clave: CLAVES_AJUSTES.COPIA_NUBE_ACTIVA, valor: false },
@@ -169,6 +182,9 @@ export async function asegurarDatosIniciales() {
     { clave: CLAVES_AJUSTES.TIENDA_TELEGRAM, valor: "" },
     { clave: CLAVES_AJUSTES.TIENDA_INSTAGRAM, valor: "" },
     { clave: CLAVES_AJUSTES.TIENDA_CORREO_CONTACTO, valor: "" },
+    { clave: CLAVES_AJUSTES.TIENDA_HORA_APERTURA, valor: "" },
+    { clave: CLAVES_AJUSTES.TIENDA_HORA_CIERRE, valor: "" },
+    { clave: CLAVES_AJUSTES.TIENDA_MOSTRAR_STOCK, valor: false },
   ];
   const secuenciasIniciales = [
     { nombre: SECUENCIAS.PRODUCTOS, valor: 0 },

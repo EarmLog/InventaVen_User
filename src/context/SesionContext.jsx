@@ -11,8 +11,6 @@ import {
 import { obtenerClienteSupabase } from "@/lib/supabase/cliente";
 import { solicitarPerfil, traducirErrorAuth } from "@/lib/api/auth";
 import { componerNombreNegocio } from "@/lib/seguridad/validaciones";
-import { guardarAjuste } from "@/lib/db/repositorios";
-import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 
 const SesionContext = createContext(null);
 const CLAVE_SESION_OFFLINE = "inventaven-sesion-offline";
@@ -66,7 +64,6 @@ export function ProveedorSesion({ children }) {
   const [sesion, setSesion] = useState(undefined);
   const [perfil, setPerfil] = useState(null);
   const [cargandoPerfil, setCargandoPerfil] = useState(true);
-  const [onboardingAbierto, setOnboardingAbierto] = useState(false);
   const montado = useRef(true);
   const perfilEnCurso = useRef(false);
   const perfilRef = useRef(null);
@@ -248,7 +245,6 @@ export function ProveedorSesion({ children }) {
             negocio_registrado: Boolean(negocioRegistrado),
             sufijo_legal: sufijoLegal || "",
             rif: rif || "",
-            onboardingVisto: false,
           },
           emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}/auth/callback?destino=/panel`,
         },
@@ -334,28 +330,6 @@ export function ProveedorSesion({ children }) {
     []
   );
 
-  const marcarOnboardingCompletado = useCallback(async () => {
-    await guardarAjuste(CLAVES_AJUSTES.ONBOARDING_VISTO, true);
-    const supabase = obtenerClienteSupabase();
-    const { data } = await supabase.auth.getSession();
-    if (data.session) {
-      await solicitarPerfil(data.session.access_token, "PATCH", { onboardingVisto: true });
-    }
-  }, []);
-
-  const abrirOnboarding = useCallback(() => {
-    setOnboardingAbierto(true);
-  }, []);
-
-  const cerrarOnboarding = useCallback(async () => {
-    setOnboardingAbierto(false);
-    try {
-      await marcarOnboardingCompletado();
-    } catch {
-      // Se mantiene cerrado en pantalla para reintentar.
-    }
-  }, [marcarOnboardingCompletado]);
-
   const refrescarPerfil = useCallback(async () => {
     const supabase = obtenerClienteSupabase();
     const { data } = await supabase.auth.getSession();
@@ -377,11 +351,6 @@ export function ProveedorSesion({ children }) {
         recuperarClave,
         cambiarClave,
         actualizarPerfil,
-        marcarOnboardingCompletado,
-        abrirOnboarding,
-        cerrarOnboarding,
-        onboardingAbierto,
-        setOnboardingAbierto,
         refrescarPerfil,
       }}
     >
