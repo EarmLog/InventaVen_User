@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
+  BookOpen,
   Boxes,
   CalendarClock,
   CircleDollarSign,
@@ -22,10 +22,12 @@ import { db } from "@/lib/db/baseDatos";
 import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import Tarjeta from "@/components/ui/Tarjeta";
+import TarjetaMetrica from "@/components/ui/TarjetaMetrica";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import FiltroFechas from "@/components/ui/FiltroFechas";
 import ModalDetalleIndicador from "@/components/modules/panel/ModalDetalleIndicador";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import { GraficoVentasDias } from "@/components/modules/analisis/Graficos";
 import { calcularTotales } from "@/lib/utilidades/analisis";
 import { obtenerResumenDeudores } from "@/lib/db/repositorios";
@@ -44,59 +46,11 @@ import {
 import { TIPOS_PAGO } from "@/lib/utilidades/constantes";
 import { esVentaEnAnalisis } from "@/lib/utilidades/ventas";
 
-function TarjetaIndicador({
-  Icono,
-  etiqueta,
-  valor,
-  detalle,
-  tono = "verde",
-  onClick,
-}) {
-  const tonos = {
-    verde: "bg-[var(--primario-suave)] text-[var(--primario-fuerte)]",
-    azul: "bg-[var(--info-suave)] text-[var(--info)]",
-    ambar: "bg-[var(--advertencia-suave)] text-[var(--advertencia)]",
-    violeta: "bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-300",
-  };
-  return (
-    <Tarjeta
-      as="button"
-      type="button"
-      onClick={onClick}
-      title={`Ver detalle de ${etiqueta}`}
-      className="group relative w-full overflow-hidden p-4 text-left transition hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-            {etiqueta}
-          </p>
-          <p className="mt-1.5 truncate text-xl font-bold tracking-tight text-[var(--texto)]">
-            {valor}
-          </p>
-          <p className="mt-1 truncate text-[11px] text-[var(--texto-tenue)]">{detalle}</p>
-          {onClick ? (
-            <p className="mt-2 flex items-center gap-1 text-[10px] font-semibold text-[var(--texto-tenue)] transition group-hover:text-[var(--primario)]">
-              Ver detalle
-              <ArrowRight className="h-3 w-3" />
-            </p>
-          ) : null}
-        </div>
-        <span
-          className={[
-            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-            tonos[tono] || tonos.verde,
-          ].join(" ")}
-        >
-          <Icono className="h-5 w-5" />
-        </span>
-      </div>
-    </Tarjeta>
-  );
+function TarjetaIndicador({ Icono, tono = "verde", ...props }) {
+  return <TarjetaMetrica Icono={Icono} tono={tono} {...props} />;
 }
 
 export default function PaginaPanel() {
-  const router = useRouter();
   const { perfil } = useSesion();
   const { tasa } = useTasa();
   const productos =
@@ -258,10 +212,10 @@ export default function PaginaPanel() {
           detalle={
             deudoresConSaldo.length
               ? `${deudoresConSaldo.length} deudor${deudoresConSaldo.length === 1 ? "" : "es"} · ${formatearUsd(saldoDeudoresUsd)}`
-              : "Abre Deudas/Pendientes para ver el detalle"
+              : "Toca para ver el resumen de deudas"
           }
           tono="ambar"
-          onClick={() => router.push("/panel/deudas-pendientes?pestana=deudas")}
+          onClick={() => setIndicador("deudas")}
         />
       </div>
 
@@ -452,12 +406,45 @@ export default function PaginaPanel() {
       </div>
 
       <ModalDetalleIndicador
-        abierto={Boolean(indicador)}
-        tipo={indicador || "ventas"}
+        abierto={["ventas", "ganancia", "productos", "stock"].includes(indicador)}
+        tipo={["ventas", "ganancia", "productos", "stock"].includes(indicador) ? indicador : "ventas"}
         onCerrar={() => setIndicador(null)}
         ventas={ventasHoy}
         productos={productos}
       />
+
+      <ModalDetalleMetrica
+        abierto={indicador === "deudas"}
+        onCerrar={() => setIndicador(null)}
+        titulo="Deudas pendientes"
+        descripcion="Resumen rápido de deudores con saldo y acceso al módulo completo."
+        resumen={[
+          { etiqueta: "Deudores con saldo", valor: formatearNumero(deudoresConSaldo.length) },
+          { etiqueta: "Saldo en USD", valor: formatearUsd(saldoDeudoresUsd) },
+          { etiqueta: "Saldo en Bs", valor: formatearVes(saldoDeudoresVes) },
+        ]}
+        detalles={deudoresConSaldo.slice(0, 8).map((deuda) => ({
+          etiqueta: deuda.clienteNombre || "Cliente",
+          valor: `${formatearUsd(deuda.saldoUsd || 0)} / ${formatearVes(deuda.saldoVes || 0)}`,
+        }))}
+        pie={
+          <Link
+            href="/panel/deudas-pendientes?pestana=deudas"
+            className="inline-flex items-center gap-2 rounded-xl bg-[var(--primario)] px-4 py-2 text-xs font-semibold text-white"
+          >
+            Ir a Deudas/Pendientes
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        }
+      >
+        {deudoresConSaldo.length === 0 ? (
+          <EstadoVacio
+            icono={Users}
+            titulo="Sin deudas pendientes"
+            descripcion="No hay clientes con saldo pendiente por cobrar."
+          />
+        ) : null}
+      </ModalDetalleMetrica>
     </div>
   );
 }

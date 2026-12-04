@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Smartphone, Wifi } from "lucide-react";
+import { CheckCircle2, RefreshCw, ShieldAlert, Smartphone, Wifi } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import Boton from "@/components/ui/Boton";
+import Alerta from "@/components/ui/Alerta";
 import { obtenerClienteSupabase } from "@/lib/supabase/cliente";
 import { reproducirPitidoExito } from "@/lib/utilidades/audio";
+import { registrarEventoDiagnostico } from "@/lib/diagnostico/registro";
 
 export default function ModalEmparejamientoQR({
   abierto,
@@ -14,7 +17,12 @@ export default function ModalEmparejamientoQR({
   modo = "inventario",
 }) {
   const [canalId, setCanalId] = useState("");
+  const [origen, setOrigen] = useState("");
+  const [origenSeguro, setOrigenSeguro] = useState(true);
   const [conectado, setConectado] = useState(false);
+  const [estadoCanal, setEstadoCanal] = useState("conectando");
+  const [errorCanal, setErrorCanal] = useState("");
+  const [intento, setIntento] = useState(0);
   const [ultimoCodigo, setUltimoCodigo] = useState("");
   const [totalEscaneos, setTotalEscaneos] = useState(0);
   const modoEscaner = modo === "pos" ? "pos" : "inventario";
@@ -29,12 +37,16 @@ export default function ModalEmparejamientoQR({
   }, [onScan, onCerrar, cerrarAlEscanear]);
 
   useEffect(() => {
-    if (!abierto) return;
+    if (!abierto) return undefined;
     const id = Math.random().toString(36).substring(2, 10);
     setCanalId(id);
     setConectado(false);
+    setEstadoCanal("conectando");
+    setErrorCanal("");
     setUltimoCodigo("");
     setTotalEscaneos(0);
+    setOrigen(window.location.origin);
+    setOrigenSeguro(window.isSecureContext);
 
     const supabase = obtenerClienteSupabase();
     const canal = supabase.channel(`scanner-${id}`);
@@ -46,44 +58,115 @@ export default function ModalEmparejamientoQR({
         setUltimoCodigo(codigo);
         setTotalEscaneos((total) => total + 1);
         reproducirPitidoExito();
+        registrarEventoDiagnostico({
+          nivel: "info",
+          origen: "escaner-qr",
+          mensaje: "Código recibido desde el teléfono.",
+          detalle: { longitud: codigo.length, modo: modoEscaner },
+        });
         onScanRef.current?.(codigo);
         if (cerrarRef.current) onCerrarRef.current?.();
       })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           setConectado(true);
+          setEstadoCanal("listo");
+          setErrorCanal("");
+          return;
+        }
+        if (status === "CHANNEL_ERROR") {
+          setConectado(false);
+          setEstadoCanal("error");
+          setErrorCanal(
+            "No se pudo conectar con el servidor en tiempo real. Revisa internet y reintenta."
+          );
+          registrarEventoDiagnostico({
+            nivel: "error",
+            origen: "escaner-qr",
+            mensaje: "Error al conectar el canal Realtime del escáner QR.",
+          });
+          return;
+        }
+        if (status === "TIMED_OUT") {
+          setConectado(false);
+          setEstadoCanal("error");
+          setErrorCanal("La conexión con el escáner móvil tardó demasiado. Reintenta.");
+          return;
+        }
+        if (status === "CLOSED") {
+          setConectado(false);
+          setEstadoCanal("cerrado");
         }
       });
 
     return () => {
       supabase.removeChannel(canal);
     };
-  }, [abierto]);
+  }, [abierto, intento, modoEscaner]);
 
   const urlEscaneo =
-    typeof window !== "undefined" && canalId
-      ? `${window.location.origin}/escaner?canal=${canalId}&modo=${modoEscaner}`
+    origen && canalId
+      ? `${origen}/escaner?canal=${canalId}&modo=${modoEscaner}`
       : "";
-  const urlQr = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(urlEscaneo)}`;
+  const urlQr = urlEscaneo
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(urlEscaneo)}`
+    : "";
+
+  const reintentarCanal = () => {
+    setIntento((actual) => actual + 1);
+  };
+
+  const textoTitulo =
+    modoEscaner === "pos"
+      ? "Conectar escáner móvil (QR) · Modo Punto de venta"
+      : "Conectar escáner móvil (QR) · Modo Registro de inventario";
+  const textoDescripcion =
+    modoEscaner === "pos"
+      ? "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras en tu punto de venta."
+      : "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras para el registro de inventario.";
 
   return (
     <Modal
       abierto={abierto}
       onCerrar={onCerrar}
-      titulo={modoEscaner === "pos" ? "Conectar escáner móvil (QR) · Modo Punto de venta" : "Conectar escáner móvil (QR) · Modo Registro de inventario"}
-      descripcion={modoEscaner === "pos" ? "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras en tu punto de venta." : "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras para el registro de inventario."}
+      titulo={textoTitulo}
+      descripcion={textoDescripcion}
       ancho="sm"
     >
       <div className="flex flex-col items-center justify-center space-y-4 text-center">
+        {!origenSeguro ? (
+          <Alerta tipo="advertencia" titulo="Conexión no segura" className="w-full text-left">
+            El teléfono no podrá abrir la cámara si la app no está en HTTPS. Entra desde
+            la dirección de producción; si usas una IP local, la cámara móvil quedará
+            bloqueada por el navegador.
+          </Alerta>
+        ) : null}
+
+        {errorCanal ? (
+          <Alerta tipo="error" className="w-full text-left">
+            <div className="flex flex-col gap-2">
+              <p>{errorCanal}</p>
+              <Boton variante="secundario" tamano="sm" onClick={reintentarCanal}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                Reintentar conexión
+              </Boton>
+            </div>
+          </Alerta>
+        ) : null}
+
         <div className="flex items-center gap-2 rounded-full bg-[var(--primario-suave)] px-3 py-1 text-xs font-semibold text-[var(--primario-fuerte)]">
           <Wifi
             className={`h-3.5 w-3.5 ${conectado ? "text-emerald-500 animate-pulse" : "text-amber-500"}`}
           />
-          {conectado ? "Listo para recibir escaneos" : "Conectando canal seguro..."}
+          {conectado
+            ? "Listo para recibir escaneos"
+            : estadoCanal === "error"
+              ? "Conexión con problemas"
+              : "Conectando canal seguro..."}
         </div>
 
         <div className="rounded-2xl border border-[var(--borde)] bg-white p-3 shadow-sm">
-          {urlEscaneo ? (
+          {urlQr ? (
             <img
               src={urlQr}
               alt="Código QR de emparejamiento"
@@ -118,6 +201,13 @@ export default function ModalEmparejamientoQR({
           <Smartphone className="h-4 w-4" />
           Cualquier Android o iPhone compatible
         </div>
+
+        {!origenSeguro ? (
+          <p className="flex items-center gap-1.5 text-[10px] text-[var(--advertencia)]">
+            <ShieldAlert className="h-3.5 w-3.5" />
+            El escaneo móvil requiere un origen HTTPS.
+          </p>
+        ) : null}
       </div>
     </Modal>
   );

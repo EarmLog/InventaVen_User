@@ -4,7 +4,11 @@ import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { FileText, Download, Filter, Calendar, Send, Printer, Trash2 } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
-import { resumirFacturacion, resumirCompras } from "@/lib/utilidades/fiscalidad";
+import {
+  resumirComprobantesFiscales,
+  resumirFacturacion,
+  resumirCompras,
+} from "@/lib/utilidades/fiscalidad";
 import { eliminarCompra } from "@/lib/db/repositorios";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
 import { exportarExcelReporte, exportarPdfReporte } from "@/lib/utilidades/exportar";
@@ -20,6 +24,7 @@ import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 
 export default function Fiscalidad() {
   const { perfil } = useSesion();
@@ -36,6 +41,7 @@ export default function Fiscalidad() {
   const [fechaFin, setFechaFin] = useState("");
   const [emitiendo, setEmitiendo] = useState(false);
   const [nivelFiscal, setNivelFiscal] = useState("B");
+  const [detalleMetrica, setDetalleMetrica] = useState(null);
 
   const ventasFiltradas = useMemo(() => {
     return ventas.filter((v) => {
@@ -70,6 +76,107 @@ export default function Fiscalidad() {
   const resumenCompras = useMemo(() => resumirCompras(comprasFiltradas), [comprasFiltradas]);
 
   const resumen = useMemo(() => resumirFacturacion(ventasFiltradas), [ventasFiltradas]);
+  const resumenComprobantes = useMemo(
+    () => resumirComprobantesFiscales(facturasFiltradas),
+    [facturasFiltradas]
+  );
+  const usaFacturas = facturasFiltradas.length > 0;
+  const resumenFiscal = usaFacturas ? resumenComprobantes : resumen;
+  const documentosFiscales = usaFacturas ? facturasFiltradas : ventasFiltradas;
+  const periodoTexto = `${fechaInicio || "Inicio"} al ${fechaFin || "Hoy"}`;
+
+  const filasReporte = useMemo(
+    () =>
+      documentosFiscales.map((documento) =>
+        usaFacturas
+          ? [
+              documento.numeroFactura || "S/N",
+              documento.fecha ? documento.fecha.slice(0, 10) : "",
+              documento.tipo || "venta",
+              documento.estado || "emitido",
+              `${Number(documento.baseImponibleVes || 0).toFixed(2)} VES`,
+              `${Number(documento.ivaVes || 0).toFixed(2)} VES`,
+              `${Number(documento.totalVes || 0).toFixed(2)} VES`,
+              `${Number(documento.baseImponibleUsd || 0).toFixed(2)} USD`,
+              `${Number(documento.ivaUsd || 0).toFixed(2)} USD`,
+              `${Number(documento.totalUsd || 0).toFixed(2)} USD`,
+            ]
+          : [
+              documento.codigo || documento.id.slice(0, 8),
+              documento.fecha ? documento.fecha.slice(0, 10) : "",
+              "venta",
+              documento.estado || "completada",
+              `${Number(documento.baseVes || 0).toFixed(2)} VES`,
+              `${Number(documento.ivaVes || 0).toFixed(2)} VES`,
+              `${Number(documento.totalVes || 0).toFixed(2)} VES`,
+              `${Number(documento.baseUsd || 0).toFixed(2)} USD`,
+              `${Number(documento.ivaUsd || 0).toFixed(2)} USD`,
+              `${Number(documento.totalUsd || 0).toFixed(2)} USD`,
+            ]
+      ),
+    [documentosFiscales, usaFacturas]
+  );
+
+  const resumenReporte = useMemo(
+    () => [
+      ["Período fiscal consultado", periodoTexto],
+      ["Comprobantes válidos", String(resumenFiscal.totalComprobantes)],
+      [
+        "Comprobantes anulados",
+        String(resumenFiscal.anuladas ?? 0),
+      ],
+      ["Base imponible (VES)", Number(resumenFiscal.baseImponibleVes || 0).toFixed(2)],
+      ["Base imponible (USD ref.)", Number(resumenFiscal.baseImponibleUsd || 0).toFixed(2)],
+      ["IVA (VES)", Number(resumenFiscal.ivaVes || 0).toFixed(2)],
+      ["IVA (USD ref.)", Number(resumenFiscal.ivaUsd || 0).toFixed(2)],
+      ["Total facturado (VES, IVA+IGTF)", Number(resumenFiscal.totalVes || 0).toFixed(2)],
+      ["Total facturado (USD ref., IVA+IGTF)", Number(resumenFiscal.totalUsd || 0).toFixed(2)],
+      ["IGTF (VES)", Number(resumenFiscal.igtfVes || 0).toFixed(2)],
+      ["IGTF (USD ref.)", Number(resumenFiscal.igtfUsd || 0).toFixed(2)],
+      ["Retenciones ISLR (VES)", Number(resumenFiscal.retencionesVes || 0).toFixed(2)],
+      ["Retenciones ISLR (USD ref.)", Number(resumenFiscal.retencionesUsd || 0).toFixed(2)],
+      ["Total compras (VES)", Number(resumenCompras.totalVes || 0).toFixed(2)],
+      ["Base imponible compras (VES)", Number(resumenCompras.baseImponibleVes || 0).toFixed(2)],
+      ["IVA compras (VES)", Number(resumenCompras.ivaVes || 0).toFixed(2)],
+      ["Total compras (USD ref.)", Number(resumenCompras.totalUsd || 0).toFixed(2)],
+    ],
+    [periodoTexto, resumenFiscal, resumenCompras]
+  );
+
+  const notasFiscales = useMemo(
+    () => [
+      "Este reporte es una base de trabajo para la declaración de ISLR; no sustituye la declaración definitiva ni la asesoría de un contador público.",
+      "Complete y respalde: inventario inicial, compras del período, inventario final, gastos operativos deducibles y no deducibles, retenciones de ISLR y anticipos.",
+      "Verifique que no falten comprobantes, notas de débito o crédito y facturas anuladas dentro del período fiscal seleccionado.",
+      "Conserve los soportes digitales o físicos de ventas, compras, gastos, retenciones y tasas de cambio utilizadas.",
+      "Reporte principal en VES. Los montos en USD se incluyen como referencia; documente la tasa BCV aplicada y el criterio contable usado.",
+      "Revise el marco legal vigente del SENIAT para personas jurídicas antes de presentar la declaración.",
+    ],
+    []
+  );
+
+  const resumenExcel = resumenReporte.map(([Indicador, Valor]) => ({ Indicador, Valor }));
+  const comprasExcel = comprasFiltradas.map((compra) => ({
+    "Comprobante": compra.numeroFactura || compra.codigo || "Compra local",
+    "Fecha": compra.fecha || "",
+    "Tipo": compra.tipo || "compra",
+    "Base imponible (VES)": compra.baseImponibleVes || 0,
+    "IVA (VES)": compra.ivaVes || 0,
+    "Total (VES)": compra.totalVes || 0,
+    "Base imponible (USD)": compra.baseImponibleUsd || 0,
+    "IVA (USD)": compra.ivaUsd || 0,
+    "Total (USD)": compra.totalUsd || 0,
+  }));
+  const requisitosExcel = [
+    { "Dato requerido": "Inventario inicial", "Estado": "Pendiente de completar", "Soporte": "Conteo o libro de inventario" },
+    { "Dato requerido": "Compras del período", "Estado": "Incluidas en este reporte", "Soporte": "Facturas y comprobantes de compra" },
+    { "Dato requerido": "Inventario final", "Estado": "Pendiente de completar", "Soporte": "Conteo físico al cierre" },
+    { "Dato requerido": "Gastos operativos deducibles", "Estado": "Pendiente de completar", "Soporte": "Facturas, recibos y nómina" },
+    { "Dato requerido": "Gastos no deducibles", "Estado": "Pendiente de completar", "Soporte": "Soportes contables separados" },
+    { "Dato requerido": "Retenciones de ISLR y anticipos", "Estado": "Verificar según comprobantes", "Soporte": "Comprobantes de retención" },
+    { "Dato requerido": "Notas de débito/crédito y anuladas", "Estado": "Verificar en el período", "Soporte": "Comprobantes emitidos/anulados" },
+    { "Dato requerido": "Criterio de moneda y tasa BCV", "Estado": "Definir y documentar", "Soporte": "Histórico de tasas aplicadas" },
+  ];
 
   async function emitirComprobante(venta, nivel = "B") {
     if (!venta) {
@@ -139,51 +246,31 @@ export default function Fiscalidad() {
     }
   }
 
-  const imprimirSeniat = async () => {
+  const generarPdfFiscal = async (mensajeExito) => {
     try {
-      const filas = facturasFiltradas.length > 0
-        ? facturasFiltradas.map((f) => [
-            f.numeroFactura || "S/N",
-            f.fecha ? f.fecha.slice(0, 10) : "",
-            f.tipo || "venta",
-            `${Number(f.baseImponibleVes || 0).toFixed(2)} VES`,
-            `${Number(f.ivaVes || 0).toFixed(2)} VES`,
-            `${Number(f.totalVes || 0).toFixed(2)} VES`,
-            `${Number(f.baseImponibleUsd || 0).toFixed(2)} USD`,
-            `${Number(f.ivaUsd || 0).toFixed(2)} USD`,
-            `${Number(f.totalUsd || 0).toFixed(2)} USD`,
-          ])
-        : ventasFiltradas.map((v) => [
-            v.codigo || v.id.slice(0, 8),
-            v.fecha ? v.fecha.slice(0, 10) : "",
-            "venta",
-            `${Number(v.baseVes || 0).toFixed(2)} VES`,
-            `${Number(v.ivaVes || 0).toFixed(2)} VES`,
-            `${Number(v.totalVes || 0).toFixed(2)} VES`,
-            `${Number(v.baseUsd || 0).toFixed(2)} USD`,
-            `${Number(v.ivaUsd || 0).toFixed(2)} USD`,
-            `${Number(v.totalUsd || 0).toFixed(2)} USD`,
-          ]);
-
-      if (filas.length === 0) {
-        toast.error("No hay datos para imprimir en el rango seleccionado.");
+      if (filasReporte.length === 0) {
+        toast.error("No hay datos para exportar en el rango seleccionado.");
         return;
       }
 
       await exportarPdfReporte({
-        titulo: `Declaracion_Fiscal y Tributaria (${fechaInicio || "Inicio"} al ${fechaFin || "Hoy"})`,
+        titulo: `Declaración Fiscal y Tributaria (${periodoTexto})`,
         columnas: [
-          "Nro / Comprobante",
+          "Comprobante",
           "Fecha",
           "Tipo",
-          "Base Imponible (VES)",
+          "Estado",
+          "Base (VES)",
           "IVA (VES)",
           "Total (VES)",
-          "Base Imponible (USD)",
+          "Base (USD)",
           "IVA (USD)",
           "Total (USD)",
         ],
-        filas,
+        filas: filasReporte,
+        resumen: resumenReporte,
+        notas: notasFiscales,
+        orientacion: "landscape",
         nombreArchivo: `Declaracion_Fiscal_${fechaInicio || "inicio"}_al_${fechaFin || "hoy"}.pdf`,
         negocio: {
           nombre: perfil?.nombreNegocio || null,
@@ -192,114 +279,70 @@ export default function Fiscalidad() {
           zonaPostal: perfil?.zonaPostal || null,
         },
       });
-      toast.success("Reporte fiscal enviado a imprimir.");
+      toast.success(mensajeExito);
     } catch (error) {
       console.error(error);
-      toast.error("Error al imprimir el reporte fiscal.");
+      toast.error("Error al generar el reporte fiscal.");
     }
   };
 
+  const imprimirSeniat = () =>
+    generarPdfFiscal("Reporte fiscal generado para imprimir.");
+
   const exportarExcelSeniat = () => {
     try {
-      const datosExportar = facturasFiltradas.length > 0
-        ? facturasFiltradas.map((f) => ({
-            "Nro Factura": f.numeroFactura || "S/N",
-            "Fecha": f.fecha || "",
-            "Tipo": f.tipo || "venta",
-            "Base Imponible (USD)": f.baseImponibleUsd || 0,
-            "IVA (USD)": f.ivaUsd || 0,
-            "Total (USD)": f.totalUsd || 0,
-            "Base Imponible (VES)": f.baseImponibleVes || 0,
-            "IVA (VES)": f.ivaVes || 0,
-            "Total (VES)": f.totalVes || 0,
-          }))
-        : ventasFiltradas.map((v) => ({
-            "Nro Venta": v.codigo || v.id,
-            "Fecha": v.fecha || "",
-            "Base Imponible (USD)": v.baseUsd || 0,
-            "IVA (USD)": v.ivaUsd || 0,
-            "Total (USD)": v.totalUsd || 0,
-            "Base Imponible (VES)": v.baseVes || 0,
-            "IVA (VES)": v.ivaVes || 0,
-            "Total (VES)": v.totalVes || 0,
-          }));
-
-      if (datosExportar.length === 0) {
+      if (filasReporte.length === 0) {
         toast.error("No hay datos para exportar en el rango seleccionado.");
         return;
       }
 
+      const datosExportar = documentosFiscales.map((documento) =>
+        usaFacturas
+          ? {
+              "Comprobante": documento.numeroFactura || "S/N",
+              "Fecha": documento.fecha || "",
+              "Tipo": documento.tipo || "venta",
+              "Estado": documento.estado || "emitido",
+              "Base (VES)": documento.baseImponibleVes || 0,
+              "IVA (VES)": documento.ivaVes || 0,
+              "Total (VES)": documento.totalVes || 0,
+              "Base (USD)": documento.baseImponibleUsd || 0,
+              "IVA (USD)": documento.ivaUsd || 0,
+              "Total (USD)": documento.totalUsd || 0,
+            }
+          : {
+              "Comprobante": documento.codigo || documento.id,
+              "Fecha": documento.fecha || "",
+              "Tipo": "venta",
+              "Estado": documento.estado || "completada",
+              "Base (VES)": documento.baseVes || 0,
+              "IVA (VES)": documento.ivaVes || 0,
+              "Total (VES)": documento.totalVes || 0,
+              "Base (USD)": documento.baseUsd || 0,
+              "IVA (USD)": documento.ivaUsd || 0,
+              "Total (USD)": documento.totalUsd || 0,
+            }
+      );
+
       exportarExcelReporte(
         datosExportar,
-        "Declaracion_Fiscal",
-        `Declaracion_Fiscal_${fechaInicio || "inicio"}_al_${fechaFin || "hoy"}.xlsx`
+        "Comprobantes",
+        `Declaracion_Fiscal_${fechaInicio || "inicio"}_al_${fechaFin || "hoy"}.xlsx`,
+        [
+          { nombre: "Resumen", datos: resumenExcel },
+          { nombre: "Compras", datos: comprasExcel },
+          { nombre: "Requisitos_ISLR", datos: requisitosExcel },
+        ]
       );
-      toast.success("Reporte Excel para declaración generado exitosamente.");
+      toast.success("Excel fiscal generado con resumen, comprobantes y compras.");
     } catch (error) {
       console.error(error);
       toast.error("Error al exportar Excel.");
     }
   };
 
-  const exportarPdfSeniat = () => {
-    try {
-      const filas = facturasFiltradas.length > 0
-        ? facturasFiltradas.map((f) => [
-            f.numeroFactura || "S/N",
-            f.fecha ? f.fecha.slice(0, 10) : "",
-            f.tipo || "venta",
-            `${Number(f.baseImponibleVes || 0).toFixed(2)} VES`,
-            `${Number(f.ivaVes || 0).toFixed(2)} VES`,
-            `${Number(f.totalVes || 0).toFixed(2)} VES`,
-            `${Number(f.baseImponibleUsd || 0).toFixed(2)} USD`,
-            `${Number(f.ivaUsd || 0).toFixed(2)} USD`,
-            `${Number(f.totalUsd || 0).toFixed(2)} USD`,
-          ])
-        : ventasFiltradas.map((v) => [
-            v.codigo || v.id.slice(0, 8),
-            v.fecha ? v.fecha.slice(0, 10) : "",
-            "venta",
-            `${Number(v.baseVes || 0).toFixed(2)} VES`,
-            `${Number(v.ivaVes || 0).toFixed(2)} VES`,
-            `${Number(v.totalVes || 0).toFixed(2)} VES`,
-            `${Number(v.baseUsd || 0).toFixed(2)} USD`,
-            `${Number(v.ivaUsd || 0).toFixed(2)} USD`,
-            `${Number(v.totalUsd || 0).toFixed(2)} USD`,
-          ]);
-
-      if (filas.length === 0) {
-        toast.error("No hay datos para exportar en el rango seleccionado.");
-        return;
-      }
-
-      exportarPdfReporte({
-        titulo: `Declaración Fiscal y Tributaria (${fechaInicio || "Inicio"} al ${fechaFin || "Hoy"})`,
-        columnas: [
-          "Nro / Comprobante",
-          "Fecha",
-          "Tipo",
-          "Base Imponible (VES)",
-          "IVA (VES)",
-          "Total (VES)",
-          "Base Imponible (USD)",
-          "IVA (USD)",
-          "Total (USD)",
-        ],
-        filas,
-        nombreArchivo: `Declaracion_Fiscal_${fechaInicio || "inicio"}_al_${fechaFin || "hoy"}.pdf`,
-        negocio: {
-          nombre: perfil?.nombreNegocio || null,
-          rif: perfil?.rif || null,
-          direccion: perfil?.direccion || null,
-          zonaPostal: perfil?.zonaPostal || null,
-        },
-      });
-      toast.success("Reporte PDF para declaración generado exitosamente.");
-    } catch (error) {
-      console.error(error);
-      toast.error("Error al exportar PDF.");
-    }
-  };
+  const exportarPdfSeniat = () =>
+    generarPdfFiscal("Reporte PDF para declaración generado exitosamente.");
 
   return (
     <div className="space-y-4">
@@ -351,46 +394,178 @@ export default function Fiscalidad() {
       </Tarjeta>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tarjeta className="p-4">
+        <Tarjeta
+          as="button"
+          type="button"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Comprobantes fiscales",
+              descripcion: "Documentos válidos y anulados incluidos en el período consultado.",
+              resumen: [
+                { etiqueta: "Válidos", valor: String(resumenFiscal.totalComprobantes) },
+                { etiqueta: "Anulados", valor: String(resumenFiscal.anuladas ?? 0) },
+                {
+                  etiqueta: "Por tipo",
+                  valor: Object.entries(resumenFiscal.porTipo || {})
+                    .map(([tipo, cantidad]) => `${tipo}: ${cantidad}`)
+                    .join(" · ") || "Sin registros",
+                },
+              ],
+            })
+          }
+          className="p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
             Comprobantes / Ventas
           </p>
-          <p className="mt-1 text-2xl font-bold">{resumen.totalComprobantes}</p>
+          <p className="mt-1 text-2xl font-bold">{resumenFiscal.totalComprobantes}</p>
+          <p className="mt-1 text-[10px] text-[var(--primario)]">Ver detalle</p>
         </Tarjeta>
-        <Tarjeta className="p-4">
+        <Tarjeta
+          as="button"
+          type="button"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Base imponible",
+              descripcion: "Monto base de los comprobantes válidos del período.",
+              resumen: [
+                {
+                  etiqueta: "Base en VES",
+                  valor: `${Number(resumenFiscal.baseImponibleVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES`,
+                },
+                {
+                  etiqueta: "Base en USD ref.",
+                  valor: `${Number(resumenFiscal.baseImponibleUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD`,
+                },
+                { etiqueta: "Tipo de IVA", valor: `${resumenFiscal.tipoIva}%` },
+              ],
+            })
+          }
+          className="p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
             Base imponible
           </p>
           <p className="mt-1 text-xl font-bold">
-            {resumen.baseImponibleVes.toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
+            {Number(resumenFiscal.baseImponibleVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
           </p>
           <p className="text-[10px] text-[var(--texto-tenue)]">
-            {resumen.baseImponibleUsd.toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+            {Number(resumenFiscal.baseImponibleUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
           </p>
+          <p className="mt-1 text-[10px] text-[var(--primario)]">Ver detalle</p>
         </Tarjeta>
-        <Tarjeta className="p-4">
+        <Tarjeta
+          as="button"
+          type="button"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "IVA del período",
+              descripcion: "IVA acumulado de los comprobantes válidos del período.",
+              resumen: [
+                {
+                  etiqueta: "IVA en VES",
+                  valor: `${Number(resumenFiscal.ivaVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES`,
+                },
+                {
+                  etiqueta: "IVA en USD ref.",
+                  valor: `${Number(resumenFiscal.ivaUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD`,
+                },
+                { etiqueta: "Tipo de IVA", valor: `${resumenFiscal.tipoIva}%` },
+              ],
+            })
+          }
+          className="p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
             IVA (16%)
           </p>
           <p className="mt-1 text-xl font-bold">
-            {resumen.ivaVes.toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
+            {Number(resumenFiscal.ivaVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
           </p>
           <p className="text-[10px] text-[var(--texto-tenue)]">
-            {resumen.ivaUsd.toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+            {Number(resumenFiscal.ivaUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
           </p>
+          <p className="mt-1 text-[10px] text-[var(--primario)]">Ver detalle</p>
         </Tarjeta>
-        <Tarjeta className="p-4">
+        <Tarjeta
+          as="button"
+          type="button"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Total imponible",
+              descripcion: "Total facturado en los comprobantes válidos del período.",
+              resumen: [
+                {
+                  etiqueta: "Total en VES",
+                  valor: `${Number(resumenFiscal.totalVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES`,
+                },
+                {
+                  etiqueta: "Total en USD ref.",
+                  valor: `${Number(resumenFiscal.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD`,
+                },
+                { etiqueta: "IGTF en VES", valor: `${Number(resumenFiscal.igtfVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES` },
+              ],
+            })
+          }
+          className="p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+        >
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
             Total imponible
           </p>
           <p className="mt-1 text-xl font-bold">
-            {resumen.totalVes.toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
+            {Number(resumenFiscal.totalVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
           </p>
           <p className="text-[10px] text-[var(--texto-tenue)]">
-            {resumen.totalUsd.toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+            {Number(resumenFiscal.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
           </p>
+          <p className="mt-1 text-[10px] text-[var(--primario)]">Ver detalle</p>
         </Tarjeta>
       </div>
+
+      <Tarjeta className="p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold">Base para declaración ISLR</h3>
+            <p className="mt-1 text-[11px] text-[var(--texto-suave)]">
+              El reporte PDF y Excel ya incluye período, comprobantes, IVA, compras y retenciones.
+              Complete los datos pendientes antes de declarar.
+            </p>
+          </div>
+          <Boton
+            variante="secundario"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Checklist para declaración ISLR",
+                descripcion: "Datos que debes completar y soportes que debes conservar.",
+                resumen: [
+                  { etiqueta: "Período fiscal", valor: periodoTexto },
+                  { etiqueta: "Comprobantes válidos", valor: String(resumenFiscal.totalComprobantes) },
+                  { etiqueta: "Compras registradas", valor: `${Number(resumenCompras.totalVes || 0).toFixed(2)} VES` },
+                ],
+                detalles: [
+                  { etiqueta: "Inventario inicial", valor: "Pendiente de completar" },
+                  { etiqueta: "Inventario final", valor: "Pendiente de completar" },
+                  { etiqueta: "Gastos deducibles", valor: "Pendiente de completar" },
+                  { etiqueta: "Gastos no deducibles", valor: "Pendiente de separar" },
+                  { etiqueta: "Retenciones ISLR / anticipos", valor: "Verificar comprobantes" },
+                  { etiqueta: "Notas de débito/crédito y anuladas", valor: "Verificar en el período" },
+                  { etiqueta: "Criterio de moneda", valor: "Reportar en VES; USD como referencia" },
+                ],
+              })
+            }
+          >
+            Ver checklist
+          </Boton>
+        </div>
+        <div className="mt-3 grid gap-2 text-[11px] text-[var(--texto-suave)] sm:grid-cols-2">
+          <p className="rounded-lg bg-[var(--superficie-2)] p-2.5">
+            Incluido: período, comprobantes, base imponible, IVA, IGTF, compras, retenciones y notas.
+          </p>
+          <p className="rounded-lg bg-[var(--superficie-2)] p-2.5">
+            Pendiente: inventario inicial/final, gastos deducibles/no deducibles, retenciones y anticipos.
+          </p>
+        </div>
+      </Tarjeta>
 
       <Tarjeta className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -469,6 +644,15 @@ export default function Fiscalidad() {
           </div>
         </Tarjeta>
       )}
+
+      <ModalDetalleMetrica
+        abierto={Boolean(detalleMetrica)}
+        onCerrar={() => setDetalleMetrica(null)}
+        titulo={detalleMetrica?.titulo}
+        descripcion={detalleMetrica?.descripcion}
+        resumen={detalleMetrica?.resumen || []}
+        detalles={detalleMetrica?.detalles || []}
+      />
     </div>
   );
 }

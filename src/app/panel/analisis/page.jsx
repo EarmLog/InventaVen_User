@@ -30,6 +30,7 @@ import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import FiltroFechas from "@/components/ui/FiltroFechas";
 import Selector from "@/components/ui/Selector";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalReportarError from "@/components/modules/analisis/ModalReportarError";
 import {
@@ -133,7 +134,15 @@ function variacionVisual(variacion) {
   };
 }
 
-function Indicador({ Icono, etiqueta, valor, detalle, tono = "verde", variacion = null }) {
+function Indicador({
+  Icono,
+  etiqueta,
+  valor,
+  detalle,
+  tono = "verde",
+  variacion = null,
+  onClick,
+}) {
   const tonos = {
     verde: "bg-[var(--primario-suave)] text-[var(--primario-fuerte)]",
     azul: "bg-[var(--info-suave)] text-[var(--info)]",
@@ -143,7 +152,18 @@ function Indicador({ Icono, etiqueta, valor, detalle, tono = "verde", variacion 
   const visual = variacionVisual(variacion);
   const IconoVariacion = visual?.Icono;
   return (
-    <Tarjeta className="flex items-center gap-3 p-4">
+    <Tarjeta
+      as={onClick ? "button" : "section"}
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      title={onClick ? `Ver detalle de ${etiqueta}` : undefined}
+      className={[
+        "flex items-center gap-3 p-4 text-left",
+        onClick
+          ? "cursor-pointer transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+          : "",
+      ].join(" ")}
+    >
       <span
         className={[
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
@@ -167,6 +187,11 @@ function Indicador({ Icono, etiqueta, valor, detalle, tono = "verde", variacion 
           >
             <IconoVariacion className="h-3 w-3" />
             {visual.texto}
+          </p>
+        ) : null}
+        {onClick ? (
+          <p className="mt-1 text-[10px] font-semibold text-[var(--primario)]">
+            Ver detalle
           </p>
         ) : null}
       </div>
@@ -207,6 +232,7 @@ export default function PaginaAnalisis() {
   const [moneda, setMoneda] = useState("VES");
   const [granularidad, setGranularidad] = useState("auto");
   const [criterioProductos, setCriterioProductos] = useState("unidades");
+  const [detalleMetrica, setDetalleMetrica] = useState(null);
 
   const esUsd = moneda === "USD";
 
@@ -728,6 +754,31 @@ export default function PaginaAnalisis() {
             otraMoneda
           )}`}
           variacion={variacionVentas}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Ventas del período",
+              descripcion: "Total facturado en el rango de fechas seleccionado.",
+              resumen: [
+                { etiqueta: "Facturas", valor: formatearNumero(enRango.length) },
+                {
+                  etiqueta: "Total en Bs",
+                  valor: formatearVes(totales.totalVes),
+                },
+                {
+                  etiqueta: "Total en USD",
+                  valor: formatearUsd(totales.totalUsd),
+                },
+                {
+                  etiqueta: "Período anterior",
+                  valor: formatearMonto(
+                    totalesAnteriores.totalUsd,
+                    totalesAnteriores.totalVes,
+                    moneda
+                  ),
+                },
+              ],
+            })
+          }
         />
         <Indicador
           Icono={TrendingUp}
@@ -740,6 +791,31 @@ export default function PaginaAnalisis() {
           detalle={`${formatearPorcentaje(margen)} de margen · antes de gastos`}
           tono="azul"
           variacion={variacionGanancia}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Ganancia bruta",
+              descripcion: "Ingresos menos el costo de los productos vendidos, antes de gastos operativos.",
+              resumen: [
+                {
+                  etiqueta: "Ganancia en Bs",
+                  valor: formatearVes(totales.gananciaVes),
+                },
+                {
+                  etiqueta: "Ganancia en USD",
+                  valor: formatearUsd(totales.gananciaUsd),
+                },
+                { etiqueta: "Margen", valor: formatearPorcentaje(margen) },
+                {
+                  etiqueta: "Período anterior",
+                  valor: formatearMonto(
+                    totalesAnteriores.gananciaUsd,
+                    totalesAnteriores.gananciaVes,
+                    moneda
+                  ),
+                },
+              ],
+            })
+          }
         />
         <Indicador
           Icono={ReceiptText}
@@ -752,6 +828,31 @@ export default function PaginaAnalisis() {
           detalle="Por factura emitida"
           tono="violeta"
           variacion={variacionTicket}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Ticket promedio",
+              descripcion: "Monto promedio por cada factura válida del período.",
+              resumen: [
+                {
+                  etiqueta: "Ticket en Bs",
+                  valor: formatearVes(totales.ticketVes),
+                },
+                {
+                  etiqueta: "Ticket en USD",
+                  valor: formatearUsd(totales.ticketUsd),
+                },
+                { etiqueta: "Facturas", valor: formatearNumero(enRango.length) },
+                {
+                  etiqueta: "Período anterior",
+                  valor: formatearMonto(
+                    totalesAnteriores.ticketUsd,
+                    totalesAnteriores.ticketVes,
+                    moneda
+                  ),
+                },
+              ],
+            })
+          }
         />
         <Indicador
           Icono={ShoppingBag}
@@ -760,6 +861,20 @@ export default function PaginaAnalisis() {
           detalle="Incluye variantes y bultos"
           tono="ambar"
           variacion={variacionUnidades}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Unidades vendidas",
+              descripcion: "Cantidad total de unidades y variantes vendidas en el período.",
+              resumen: [
+                { etiqueta: "Unidades", valor: formatearNumero(totales.unidades) },
+                {
+                  etiqueta: "Período anterior",
+                  valor: formatearNumero(totalesAnteriores.unidades),
+                },
+                { etiqueta: "Facturas", valor: formatearNumero(enRango.length) },
+              ],
+            })
+          }
         />
       </div>
 
@@ -889,6 +1004,26 @@ export default function PaginaAnalisis() {
               otraMoneda
             )}
             tono="ambar"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Por cobrar",
+                descripcion: "Saldo pendiente de clientes con deudas activas en el período.",
+                resumen: [
+                  {
+                    etiqueta: "Por cobrar en Bs",
+                    valor: formatearVes(resumenDeudas.porCobrarVes),
+                  },
+                  {
+                    etiqueta: "Por cobrar en USD",
+                    valor: formatearUsd(resumenDeudas.porCobrarUsd),
+                  },
+                  {
+                    etiqueta: "Deudores activos",
+                    valor: formatearNumero(resumenDeudas.deudoresActivos),
+                  },
+                ],
+              })
+            }
           />
           <Indicador
             Icono={HandCoins}
@@ -899,6 +1034,26 @@ export default function PaginaAnalisis() {
               moneda
             )}
             detalle={`${abonosEnRango.length} abono${abonosEnRango.length === 1 ? "" : "s"} registrado${abonosEnRango.length === 1 ? "" : "s"}`}
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Ingresos por abonos",
+                descripcion: "Pagos parciales recibidos de clientes durante el período.",
+                resumen: [
+                  {
+                    etiqueta: "Abonos en Bs",
+                    valor: formatearVes(resumenDeudas.abonadoVes),
+                  },
+                  {
+                    etiqueta: "Abonos en USD",
+                    valor: formatearUsd(resumenDeudas.abonadoUsd),
+                  },
+                  {
+                    etiqueta: "Cantidad de abonos",
+                    valor: formatearNumero(abonosEnRango.length),
+                  },
+                ],
+              })
+            }
           />
           <Indicador
             Icono={Users}
@@ -906,6 +1061,26 @@ export default function PaginaAnalisis() {
             valor={formatearNumero(resumenDeudas.deudoresActivos)}
             detalle="Clientes con saldo pendiente"
             tono="violeta"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Deudores activos",
+                descripcion: "Clientes que mantienen un saldo pendiente de pago.",
+                resumen: [
+                  {
+                    etiqueta: "Deudores",
+                    valor: formatearNumero(resumenDeudas.deudoresActivos),
+                  },
+                  {
+                    etiqueta: "Saldo total en Bs",
+                    valor: formatearVes(resumenDeudas.porCobrarVes),
+                  },
+                  {
+                    etiqueta: "Saldo total en USD",
+                    valor: formatearUsd(resumenDeudas.porCobrarUsd),
+                  },
+                ],
+              })
+            }
           />
           <Indicador
             Icono={CheckCircle2}
@@ -913,6 +1088,26 @@ export default function PaginaAnalisis() {
             valor={formatearNumero(resumenDeudas.pagadas)}
             detalle="Saldadas en el período"
             tono="azul"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Deudas pagadas",
+                descripcion: "Deudas que quedaron saldadas dentro del rango seleccionado.",
+                resumen: [
+                  {
+                    etiqueta: "Deudas pagadas",
+                    valor: formatearNumero(resumenDeudas.pagadas),
+                  },
+                  {
+                    etiqueta: "Deudas en el período",
+                    valor: formatearNumero(deudasEnRango.length),
+                  },
+                  {
+                    etiqueta: "Abonos registrados",
+                    valor: formatearNumero(abonosEnRango.length),
+                  },
+                ],
+              })
+            }
           />
         </div>
         <div className="mt-4 border-t border-[var(--borde)] pt-4">
@@ -929,13 +1124,59 @@ export default function PaginaAnalisis() {
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
-            <div className="rounded-xl bg-[var(--superficie-2)] p-3">
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Comprobantes fiscales",
+                  descripcion: "Comprobantes válidos incluidos en el resumen del período.",
+                  resumen: [
+                    {
+                      etiqueta: "Comprobantes",
+                      valor: formatearNumero(facturacionFiscal.totalComprobantes),
+                    },
+                    {
+                      etiqueta: "Base imponible en Bs",
+                      valor: formatearVes(facturacionFiscal.baseImponibleVes),
+                    },
+                    {
+                      etiqueta: "IVA en Bs",
+                      valor: formatearVes(facturacionFiscal.ivaVes),
+                    },
+                  ],
+                })
+              }
+              className="rounded-xl bg-[var(--superficie-2)] p-3 text-left transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
                 Comprobantes
               </p>
               <p className="mt-1 text-xl font-bold">{facturacionFiscal.totalComprobantes}</p>
-            </div>
-            <div className="rounded-xl bg-[var(--superficie-2)] p-3">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Base imponible",
+                  descripcion: "Monto base sobre el cual se calculó el IVA del período.",
+                  resumen: [
+                    {
+                      etiqueta: "Base imponible en Bs",
+                      valor: formatearVes(facturacionFiscal.baseImponibleVes),
+                    },
+                    {
+                      etiqueta: "Base imponible en USD",
+                      valor: formatearUsd(facturacionFiscal.baseImponibleUsd),
+                    },
+                    {
+                      etiqueta: "Tipo de IVA",
+                      valor: `${facturacionFiscal.tipoIva}%`,
+                    },
+                  ],
+                })
+              }
+              className="rounded-xl bg-[var(--superficie-2)] p-3 text-left transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
                 Base imponible
               </p>
@@ -946,8 +1187,31 @@ export default function PaginaAnalisis() {
                   moneda
                 )}
               </p>
-            </div>
-            <div className="rounded-xl bg-[var(--superficie-2)] p-3">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "IVA del período",
+                  descripcion: "IVA acumulado de los comprobantes válidos del período.",
+                  resumen: [
+                    {
+                      etiqueta: "IVA en Bs",
+                      valor: formatearVes(facturacionFiscal.ivaVes),
+                    },
+                    {
+                      etiqueta: "IVA en USD",
+                      valor: formatearUsd(facturacionFiscal.ivaUsd),
+                    },
+                    {
+                      etiqueta: "Tipo de IVA",
+                      valor: `${facturacionFiscal.tipoIva}%`,
+                    },
+                  ],
+                })
+              }
+              className="rounded-xl bg-[var(--superficie-2)] p-3 text-left transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
                 IVA
               </p>
@@ -958,15 +1222,38 @@ export default function PaginaAnalisis() {
                   moneda
                 )}
               </p>
-            </div>
-            <div className="rounded-xl bg-[var(--superficie-2)] p-3">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Total facturado",
+                  descripcion: "Total de los comprobantes válidos del período seleccionado.",
+                  resumen: [
+                    {
+                      etiqueta: "Total en Bs",
+                      valor: formatearVes(facturacionFiscal.totalVes),
+                    },
+                    {
+                      etiqueta: "Total en USD",
+                      valor: formatearUsd(facturacionFiscal.totalUsd),
+                    },
+                    {
+                      etiqueta: "Comprobantes",
+                      valor: formatearNumero(facturacionFiscal.totalComprobantes),
+                    },
+                  ],
+                })
+              }
+              className="rounded-xl bg-[var(--superficie-2)] p-3 text-left transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
                 Total
               </p>
               <p className="mt-1 text-xl font-bold">
                 {formatearMonto(facturacionFiscal.totalUsd, facturacionFiscal.totalVes, moneda)}
               </p>
-            </div>
+            </button>
           </div>
           <p className="mt-3 text-[10px] text-[var(--texto-tenue)]">
             Tipo de IVA configurado: {facturacionFiscal.tipoIva}%. Este resumen es local y no
@@ -1048,6 +1335,26 @@ export default function PaginaAnalisis() {
             valor={formatearMonto(resumenCompras.totalUsd, resumenCompras.totalVes, moneda)}
             detalle={`${comprasEnRango.length} compra${comprasEnRango.length === 1 ? "" : "s"} registrada${comprasEnRango.length === 1 ? "" : "s"}`}
             tono="azul"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Compras del período",
+                descripcion: "Total de compras y gastos de reposición registrados.",
+                resumen: [
+                  {
+                    etiqueta: "Compras en Bs",
+                    valor: formatearVes(resumenCompras.totalVes),
+                  },
+                  {
+                    etiqueta: "Compras en USD",
+                    valor: formatearUsd(resumenCompras.totalUsd),
+                  },
+                  {
+                    etiqueta: "Cantidad de compras",
+                    valor: formatearNumero(comprasEnRango.length),
+                  },
+                ],
+              })
+            }
           />
           <Indicador
             Icono={CircleDollarSign}
@@ -1058,6 +1365,26 @@ export default function PaginaAnalisis() {
               moneda
             )}
             detalle="Costo total de las compras"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: "Base imponible de compras",
+                descripcion: "Monto base de las compras registradas, antes del IVA.",
+                resumen: [
+                  {
+                    etiqueta: "Base en Bs",
+                    valor: formatearVes(resumenCompras.baseImponibleVes),
+                  },
+                  {
+                    etiqueta: "Base en USD",
+                    valor: formatearUsd(resumenCompras.baseImponibleUsd),
+                  },
+                  {
+                    etiqueta: "IVA de compras en Bs",
+                    valor: formatearVes(resumenCompras.ivaVes),
+                  },
+                ],
+              })
+            }
           />
         </div>
         {comprasEnRango.length === 0 ? (
@@ -1253,6 +1580,15 @@ export default function PaginaAnalisis() {
           )}
         </Tarjeta>
       </div>
+
+      <ModalDetalleMetrica
+        abierto={Boolean(detalleMetrica)}
+        onCerrar={() => setDetalleMetrica(null)}
+        titulo={detalleMetrica?.titulo}
+        descripcion={detalleMetrica?.descripcion}
+        resumen={detalleMetrica?.resumen || []}
+        detalles={detalleMetrica?.detalles || []}
+      />
 
       <ModalFactura
         abierto={Boolean(factura)}

@@ -43,7 +43,10 @@ import {
   redondear,
   resumenVariantes,
 } from "@/lib/utilidades/formato";
-import { buscarPorCodigo } from "@/lib/utilidades/codigos";
+import {
+  buscarPorCodigo,
+  productoCoincideBusqueda,
+} from "@/lib/utilidades/codigos";
 
 export default function PaginaPOS() {
   const { tasa } = useTasa();
@@ -70,22 +73,11 @@ export default function PaginaPOS() {
     [activos]
   );
   const filtrados = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
+    const termino = busqueda.trim();
     return activos.filter((producto) => {
-      const coincideBusqueda =
-        !termino ||
-        producto.nombre.toLowerCase().includes(termino) ||
-        producto.sku.toLowerCase().includes(termino) ||
-        String(producto.codigoBarras || "").toLowerCase().includes(termino) ||
-        (producto.variantes || []).some(
-          (variante) =>
-            variante.nombre.toLowerCase().includes(termino) ||
-            variante.sku.toLowerCase().includes(termino) ||
-            String(variante.codigoBarras || "").toLowerCase().includes(termino)
-        );
       const coincideCategoria =
         categoria === "todas" || producto.categoria === categoria;
-      return coincideBusqueda && coincideCategoria;
+      return productoCoincideBusqueda(producto, termino) && coincideCategoria;
     });
   }, [activos, busqueda, categoria]);
 
@@ -196,13 +188,14 @@ export default function PaginaPOS() {
   function procesarCodigoEscaneado(codigo) {
     const limpio = String(codigo || "").trim();
     if (!limpio) return;
-    setBusqueda(limpio);
     const encontrado = buscarPorCodigo(activos, limpio);
     if (!encontrado) {
+      setBusqueda(limpio);
       toast.warning(`El código ${limpio} no está registrado en el inventario.`);
       return;
     }
     const { producto, variante } = encontrado;
+    setBusqueda("");
     if (variante) {
       agregar(producto, variante);
       return;
@@ -212,6 +205,27 @@ export default function PaginaPOS() {
       return;
     }
     agregar(producto);
+  }
+
+  function alPresionarTecla(evento) {
+    if (evento.key !== "Enter") return;
+    evento.preventDefault();
+    const codigo = busqueda.trim();
+    if (!codigo) return;
+    if (buscarPorCodigo(activos, codigo)) {
+      procesarCodigoEscaneado(codigo);
+      return;
+    }
+    if (filtrados.length === 1) {
+      alTocarProducto(filtrados[0]);
+      setBusqueda("");
+      return;
+    }
+    if (filtrados.length > 1) {
+      toast.info("Hay varios productos con esa búsqueda. Selecciona uno.");
+      return;
+    }
+    toast.warning(`El código ${codigo} no está registrado en el inventario.`);
   }
 
   function alTocarProducto(producto) {
@@ -308,7 +322,8 @@ export default function PaginaPOS() {
                 <Entrada
                   value={busqueda}
                   onChange={(evento) => setBusqueda(evento.target.value)}
-                  placeholder="Buscar producto, SKU o variante..."
+                  onKeyDown={alPresionarTecla}
+                  placeholder="Buscar o escanear código, SKU o variante..."
                   autoFocus
                 />
               </div>

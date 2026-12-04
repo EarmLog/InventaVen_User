@@ -19,6 +19,7 @@ import Selector from "@/components/ui/Selector";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import Boton from "@/components/ui/Boton";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalEditarPendiente from "@/components/modules/pendientes/ModalEditarPendiente";
 import ModalAccionPendiente from "@/components/modules/pendientes/ModalAccionPendiente";
@@ -37,7 +38,7 @@ import {
   redondear,
 } from "@/lib/utilidades/formato";
 
-function Indicador({ Icono, etiqueta, valor, detalle, tono = "ambar" }) {
+function Indicador({ Icono, etiqueta, valor, detalle, tono = "ambar", onClick }) {
   const tonos = {
     ambar: "bg-[var(--advertencia-suave)] text-[var(--advertencia)]",
     rojo: "bg-[var(--peligro-suave)] text-[var(--peligro)]",
@@ -45,7 +46,18 @@ function Indicador({ Icono, etiqueta, valor, detalle, tono = "ambar" }) {
     verde: "bg-[var(--primario-suave)] text-[var(--primario-fuerte)]",
   };
   return (
-    <Tarjeta className="flex items-center gap-3 p-4">
+    <Tarjeta
+      as={onClick ? "button" : "section"}
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      title={onClick ? `Ver detalle de ${etiqueta}` : undefined}
+      className={[
+        "flex items-center gap-3 p-4 text-left",
+        onClick
+          ? "cursor-pointer transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+          : "",
+      ].join(" ")}
+    >
       <span
         className={[
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
@@ -60,6 +72,9 @@ function Indicador({ Icono, etiqueta, valor, detalle, tono = "ambar" }) {
         </p>
         <p className="truncate text-lg font-bold tracking-tight">{valor}</p>
         <p className="truncate text-[10px] text-[var(--texto-tenue)]">{detalle}</p>
+        {onClick ? (
+          <p className="mt-1 text-[10px] font-semibold text-[var(--primario)]">Ver detalle</p>
+        ) : null}
       </div>
     </Tarjeta>
   );
@@ -79,6 +94,7 @@ export default function Pendientes() {
   const [ventaEditar, setVentaEditar] = useState(null);
   const [accion, setAccion] = useState(null);
   const [ventaAccion, setVentaAccion] = useState(null);
+  const [detalleMetrica, setDetalleMetrica] = useState(null);
 
   const pendientes = useMemo(
     () => ventas.filter(esVentaReportada),
@@ -153,6 +169,17 @@ export default function Pendientes() {
           valor={formatearNumero(pendientes.length)}
           detalle="Requieren revisión"
           tono={pendientes.length ? "ambar" : "verde"}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Casos pendientes",
+              descripcion: "Ventas reportadas que requieren revisión o corrección.",
+              resumen: [
+                { etiqueta: "Casos", valor: formatearNumero(pendientes.length) },
+                { etiqueta: "Reportadas hoy", valor: formatearNumero(resumen.reportadasHoy) },
+                { etiqueta: "Total filtrado", valor: formatearNumero(filtradas.length) },
+              ],
+            })
+          }
         />
         <Indicador
           Icono={RefreshCw}
@@ -160,6 +187,17 @@ export default function Pendientes() {
           valor={formatearVes(resumen.totalVes)}
           detalle={`Referencia: ${formatearUsd(resumen.totalUsd)}`}
           tono="rojo"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Monto en espera",
+              descripcion: "Monto de las ventas reportadas que aún no se resuelven.",
+              resumen: [
+                { etiqueta: "Monto en Bs", valor: formatearVes(resumen.totalVes) },
+                { etiqueta: "Monto en USD", valor: formatearUsd(resumen.totalUsd) },
+                { etiqueta: "Casos", valor: formatearNumero(pendientes.length) },
+              ],
+            })
+          }
         />
         <Indicador
           Icono={TriangleAlert}
@@ -175,6 +213,26 @@ export default function Pendientes() {
               : "Todo al día"
           }
           tono="azul"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Error más frecuente",
+              descripcion: "Tipo de error reportado con mayor cantidad de casos.",
+              resumen: [
+                {
+                  etiqueta: "Tipo",
+                  valor: resumen.tipoFrecuente
+                    ? etiquetaTipoError(resumen.tipoFrecuente[0])
+                    : "Sin casos",
+                },
+                {
+                  etiqueta: "Reportes",
+                  valor: resumen.tipoFrecuente
+                    ? formatearNumero(resumen.tipoFrecuente[1])
+                    : "0",
+                },
+              ],
+            })
+          }
         />
         <Indicador
           Icono={CheckCircle2}
@@ -182,6 +240,16 @@ export default function Pendientes() {
           valor={formatearNumero(resumen.reportadasHoy)}
           detalle="Nuevos casos del día"
           tono="verde"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Reportadas hoy",
+              descripcion: "Ventas reportadas durante el día de hoy.",
+              resumen: [
+                { etiqueta: "Casos de hoy", valor: formatearNumero(resumen.reportadasHoy) },
+                { etiqueta: "Casos pendientes", valor: formatearNumero(pendientes.length) },
+              ],
+            })
+          }
         />
       </div>
 
@@ -410,6 +478,13 @@ export default function Pendientes() {
         )}
       </Tarjeta>
 
+      <ModalDetalleMetrica
+        abierto={Boolean(detalleMetrica)}
+        onCerrar={() => setDetalleMetrica(null)}
+        titulo={detalleMetrica?.titulo}
+        descripcion={detalleMetrica?.descripcion}
+        resumen={detalleMetrica?.resumen || []}
+      />
       <ModalFactura
         abierto={Boolean(factura)}
         venta={factura}

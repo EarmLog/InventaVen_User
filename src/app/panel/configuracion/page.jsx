@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
+  Bug,
   Building2,
   Cloud,
   CloudDownload,
@@ -25,6 +26,7 @@ import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
+import PanelDiagnostico from "@/components/modules/configuracion/PanelDiagnostico";
 import Boton from "@/components/ui/Boton";
 import Campo from "@/components/ui/Campo";
 import Entrada from "@/components/ui/Entrada";
@@ -32,6 +34,7 @@ import Selector from "@/components/ui/Selector";
 import Etiqueta from "@/components/ui/Etiqueta";
 import Interruptor from "@/components/ui/Interruptor";
 import Modal from "@/components/ui/Modal";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import Alerta from "@/components/ui/Alerta";
 import { descargarRespaldo, restaurarRespaldo } from "@/lib/db/respaldo";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
@@ -109,6 +112,7 @@ export default function PaginaConfiguracion() {
   const [tasaManual, setTasaManual] = useState("");
   const [guardandoTasaManual, setGuardandoTasaManual] = useState(false);
   const [modalBajadaAbierto, setModalBajadaAbierto] = useState(false);
+  const [detalleMetrica, setDetalleMetrica] = useState(null);
 
   const [nuevaClave, setNuevaClave] = useState("");
   const [confirmarClave, setConfirmarClave] = useState("");
@@ -698,22 +702,22 @@ export default function PaginaConfiguracion() {
                     </Selector>
                   </Campo>
                 ) : null}
-                <Campo
-                  etiqueta="RIF del negocio (opcional)"
-                  ayuda="Formato venezolano, por ejemplo J-12345678-9."
-                >
-                  <Entrada
-                    value={rif}
-                    onChange={(evento) =>
-                      setRif(limpiarRif(evento.target.value))
-                    }
-                    maxLength={12}
-                    placeholder="J-12345678-9"
-                    className="font-mono uppercase"
-                  />
-                </Campo>
               </div>
             ) : null}
+            <Campo
+              etiqueta="RIF (opcional)"
+              ayuda="Formato venezolano, por ejemplo J-12345678-9. Se usa en facturas y reportes fiscales."
+            >
+              <Entrada
+                value={rif}
+                onChange={(evento) =>
+                  setRif(limpiarRif(evento.target.value))
+                }
+                maxLength={12}
+                placeholder="J-12345678-9"
+                className="font-mono uppercase"
+              />
+            </Campo>
             <Campo
               etiqueta="Teléfono"
               ayuda="Solo números, sin espacios ni guiones."
@@ -946,18 +950,50 @@ export default function PaginaConfiguracion() {
             </button>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-lg bg-[var(--superficie-2)] py-2">
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Productos registrados",
+                  descripcion: "Cantidad de productos guardados en la base local.",
+                  resumen: [
+                    { etiqueta: "Productos", valor: formatearNumero(productos) },
+                  ],
+                })
+              }
+              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-lg font-bold">{formatearNumero(productos)}</p>
               <p className="text-[10px] text-[var(--texto-tenue)]">productos</p>
-            </div>
-            <div className="rounded-lg bg-[var(--superficie-2)] py-2">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Ventas registradas",
+                  descripcion: "Cantidad de ventas guardadas en la base local.",
+                  resumen: [{ etiqueta: "Ventas", valor: formatearNumero(ventas) }],
+                })
+              }
+              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-lg font-bold">{formatearNumero(ventas)}</p>
               <p className="text-[10px] text-[var(--texto-tenue)]">ventas</p>
-            </div>
-            <div className="rounded-lg bg-[var(--superficie-2)] py-2">
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Días de licencia",
+                  descripcion: "Días restantes de la licencia activa del perfil.",
+                  resumen: [{ etiqueta: "Días restantes", valor: String(diasLicencia) }],
+                })
+              }
+              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
+            >
               <p className="text-lg font-bold">{diasLicencia}</p>
               <p className="text-[10px] text-[var(--texto-tenue)]">días licencia</p>
-            </div>
+            </button>
           </div>
         </SeccionConfiguracion>
 
@@ -1099,6 +1135,18 @@ export default function PaginaConfiguracion() {
           <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
             En PC funciona mejor con Chrome o Edge. En teléfonos el soporte puede variar.
           </p>
+        </SeccionConfiguracion>
+
+        <SeccionConfiguracion
+          id="diagnostico"
+          abierto={seccionAbierta === "diagnostico"}
+          onAlternar={alternarSeccion}
+          icono={Bug}
+          titulo="Diagnóstico y soporte"
+          descripcion="Revisa errores recientes y envíanos un reporte cuando algo falle."
+          tono="info"
+        >
+          <PanelDiagnostico />
         </SeccionConfiguracion>
 
         <SeccionConfiguracion
@@ -1378,6 +1426,15 @@ export default function PaginaConfiguracion() {
           </p>
         </div>
       </Modal>
+
+      <ModalDetalleMetrica
+        abierto={Boolean(detalleMetrica)}
+        onCerrar={() => setDetalleMetrica(null)}
+        titulo={detalleMetrica?.titulo}
+        descripcion={detalleMetrica?.descripcion}
+        resumen={detalleMetrica?.resumen || []}
+        detalles={detalleMetrica?.detalles || []}
+      />
     </div>
   );
 }

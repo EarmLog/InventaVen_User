@@ -11,6 +11,7 @@ import { solicitarConfiguracion } from "@/lib/api/auth";
 import BarraLateral from "@/components/layout/BarraLateral";
 import BarraSuperior from "@/components/layout/BarraSuperior";
 import IndicadorConexion from "@/components/ui/IndicadorConexion";
+import ProveedorDiagnostico from "@/components/proveedores/ProveedorDiagnostico";
 import { asegurarDatosIniciales, configurarBaseDatosUsuario } from "@/lib/db/baseDatos";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
 import {
@@ -217,6 +218,7 @@ function ContenidoPanel({ children }) {
 
   return (
     <div className="min-h-screen lg:pl-64">
+      <ProveedorDiagnostico />
       <BarraLateral
         abierto={menuAbierto}
         onCerrar={() => setMenuAbierto(false)}

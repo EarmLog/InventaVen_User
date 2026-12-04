@@ -27,6 +27,7 @@ import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalProducto from "@/components/modules/inventario/ModalProducto";
 import ModalRenovar from "@/components/modules/inventario/ModalRenovar";
 import ModalEliminar from "@/components/modules/inventario/ModalEliminar";
@@ -34,6 +35,10 @@ import ModalDetalleProducto from "@/components/modules/inventario/ModalDetallePr
 import ModalEscanerCamara from "@/components/ui/ModalEscanerCamara";
 import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
 import { calcularGanancia, etiquetaEmpaque } from "@/lib/utilidades/precios";
+import {
+  buscarPorCodigo,
+  productoCoincideBusqueda,
+} from "@/lib/utilidades/codigos";
 import {
   formatearFecha,
   formatearNumero,
@@ -44,11 +49,7 @@ import {
   resumenVariantes,
 } from "@/lib/utilidades/formato";
 
-function codigoBarrasDe(registro) {
-  return String(registro?.codigoBarra || registro?.codigoBarras || "");
-}
-
-function Miniatura({ Icono, etiqueta, valor, detalle, tono = "verde" }) {
+function Miniatura({ Icono, etiqueta, valor, detalle, tono = "verde", onClick }) {
   const tonos = {
     verde: "bg-[var(--primario-suave)] text-[var(--primario-fuerte)]",
     azul: "bg-[var(--info-suave)] text-[var(--info)]",
@@ -56,8 +57,19 @@ function Miniatura({ Icono, etiqueta, valor, detalle, tono = "verde" }) {
     violeta: "bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-300",
   };
   return (
-    <Tarjeta className="flex items-center gap-3 p-4">
-      <span className={["flex h-10 w-10 items-center justify-center rounded-xl", tonos[tono]].join(" ")}>
+    <Tarjeta
+      as={onClick ? "button" : "section"}
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      title={onClick ? `Ver detalle de ${etiqueta}` : undefined}
+      className={[
+        "flex items-center gap-3 p-4 text-left",
+        onClick
+          ? "cursor-pointer transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+          : "",
+      ].join(" ")}
+    >
+      <span className={["flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", tonos[tono]].join(" ")}>
         <Icono className="h-5 w-5" />
       </span>
       <div className="min-w-0">
@@ -66,6 +78,9 @@ function Miniatura({ Icono, etiqueta, valor, detalle, tono = "verde" }) {
         </p>
         <p className="truncate text-lg font-bold tracking-tight">{valor}</p>
         <p className="truncate text-[10px] text-[var(--texto-tenue)]">{detalle}</p>
+        {onClick ? (
+          <p className="mt-1 text-[10px] font-semibold text-[var(--primario)]">Ver detalle</p>
+        ) : null}
       </div>
     </Tarjeta>
   );
@@ -86,6 +101,7 @@ export default function PaginaInventario() {
   const [productoDetalle, setProductoDetalle] = useState(null);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
+  const [detalleMetrica, setDetalleMetrica] = useState(null);
 
   const categorias = useMemo(
     () => [...new Set(productos.map((producto) => producto.categoria).filter(Boolean))].sort(),
@@ -93,20 +109,8 @@ export default function PaginaInventario() {
   );
 
   const filtrados = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
+    const termino = busqueda.trim();
     return productos.filter((producto) => {
-      const coincideBusqueda =
-        !termino ||
-        producto.nombre.toLowerCase().includes(termino) ||
-        producto.sku.toLowerCase().includes(termino) ||
-        codigoBarrasDe(producto).toLowerCase().includes(termino) ||
-        producto.categoria?.toLowerCase().includes(termino) ||
-        (producto.variantes || []).some(
-          (variante) =>
-            variante.nombre.toLowerCase().includes(termino) ||
-            variante.sku.toLowerCase().includes(termino) ||
-            codigoBarrasDe(variante).toLowerCase().includes(termino)
-        );
       const coincideCategoria = categoria === "todas" || producto.categoria === categoria;
       let coincideFiltro = true;
       if (filtro === "bajo") {
@@ -118,7 +122,11 @@ export default function PaginaInventario() {
       } else if (filtro === "inactivos") {
         coincideFiltro = producto.activo === false;
       }
-      return coincideBusqueda && coincideCategoria && coincideFiltro;
+      return (
+        productoCoincideBusqueda(producto, termino) &&
+        coincideCategoria &&
+        coincideFiltro
+      );
     });
   }, [productos, busqueda, categoria, filtro]);
 
@@ -161,6 +169,43 @@ export default function PaginaInventario() {
     setProductoRenovar(producto);
   }
 
+  function procesarCodigoEscaneado(codigo) {
+    const limpio = String(codigo || "").trim();
+    if (!limpio) return;
+    setBusqueda(limpio);
+    const encontrado = buscarPorCodigo(productos, limpio);
+    if (!encontrado) {
+      toast.warning(`El código ${limpio} no está registrado en el inventario.`);
+      return;
+    }
+    const { producto, variante } = encontrado;
+    const nombre = variante
+      ? `${producto.nombre} · ${variante.nombre}`
+      : producto.nombre;
+    toast.success(`Producto encontrado: ${nombre}`);
+  }
+
+  function alPresionarTecla(evento) {
+    if (evento.key !== "Enter") return;
+    evento.preventDefault();
+    const codigo = busqueda.trim();
+    if (!codigo) return;
+    const encontrado = buscarPorCodigo(productos, codigo);
+    if (encontrado) {
+      procesarCodigoEscaneado(codigo);
+      return;
+    }
+    if (filtrados.length === 1) {
+      setProductoDetalle(filtrados[0]);
+      return;
+    }
+    if (filtrados.length > 1) {
+      toast.info("Hay varios productos con esa búsqueda. Selecciona uno.");
+      return;
+    }
+    toast.warning(`El código ${codigo} no está registrado en el inventario.`);
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -182,6 +227,17 @@ export default function PaginaInventario() {
           etiqueta="Productos"
           valor={formatearNumero(productos.length)}
           detalle={`${variantes} variantes registradas`}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Productos registrados",
+              descripcion: "Productos y variantes disponibles en tu inventario local.",
+              resumen: [
+                { etiqueta: "Productos", valor: formatearNumero(productos.length) },
+                { etiqueta: "Variantes", valor: formatearNumero(variantes) },
+                { etiqueta: "Categorías", valor: formatearNumero(categorias.length) },
+              ],
+            })
+          }
         />
         <Miniatura
           Icono={DollarSign}
@@ -189,6 +245,22 @@ export default function PaginaInventario() {
           valor={formatearVes(valorInventarioVes)}
           detalle={formatearUsd(valorInventarioUsd)}
           tono="azul"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Valor de inventario",
+              descripcion: "Valor estimado del stock según el costo de compra registrado.",
+              resumen: [
+                { etiqueta: "Valor en Bs", valor: formatearVes(valorInventarioVes) },
+                { etiqueta: "Valor en USD", valor: formatearUsd(valorInventarioUsd) },
+                {
+                  etiqueta: "Unidades en stock",
+                  valor: formatearNumero(
+                    productos.reduce((total, producto) => total + Number(producto.stock || 0), 0)
+                  ),
+                },
+              ],
+            })
+          }
         />
         <Miniatura
           Icono={AlertTriangle}
@@ -196,6 +268,27 @@ export default function PaginaInventario() {
           valor={formatearNumero(stockBajo)}
           detalle="Según el stock mínimo configurado"
           tono={stockBajo ? "ambar" : "verde"}
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Stock bajo / agotado",
+              descripcion: "Productos que alcanzaron o están por debajo de su stock mínimo.",
+              resumen: [
+                { etiqueta: "Productos en alerta", valor: formatearNumero(stockBajo) },
+                { etiqueta: "Productos totales", valor: formatearNumero(productos.length) },
+              ],
+              detalles: productos
+                .filter(
+                  (producto) => Number(producto.stock) <= Number(producto.stockMinimo || 0)
+                )
+                .slice(0, 10)
+                .map((producto) => ({
+                  etiqueta: producto.nombre,
+                  valor: `${formatearNumero(producto.stock || 0)} und. · mínimo ${formatearNumero(
+                    producto.stockMinimo || 0
+                  )}`,
+                })),
+            })
+          }
         />
         <Miniatura
           Icono={Tag}
@@ -203,6 +296,25 @@ export default function PaginaInventario() {
           valor={formatearNumero(ofertas)}
           detalle="Descuentos automáticos en el POS"
           tono="violeta"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Productos con oferta",
+              descripcion: "Productos con descuento automático activo en el punto de venta.",
+              resumen: [
+                { etiqueta: "Con oferta", valor: formatearNumero(ofertas) },
+                { etiqueta: "Productos totales", valor: formatearNumero(productos.length) },
+              ],
+              detalles: productos
+                .filter((producto) => producto.ofertaActiva)
+                .slice(0, 10)
+                .map((producto) => ({
+                  etiqueta: producto.nombre,
+                  valor: producto.ofertaPorcentaje
+                    ? `${formatearNumero(producto.ofertaPorcentaje)}% de descuento`
+                    : "Oferta activa",
+                })),
+            })
+          }
         />
       </div>
 
@@ -212,7 +324,9 @@ export default function PaginaInventario() {
             <Entrada
               value={busqueda}
               onChange={(evento) => setBusqueda(evento.target.value)}
-              placeholder="Buscar por nombre, SKU, categoría o variante..."
+              onKeyDown={alPresionarTecla}
+              placeholder="Buscar o escanear código, SKU, categoría o variante..."
+              autoFocus
             />
           </div>
           <Selector value={categoria} onChange={(evento) => setCategoria(evento.target.value)}>
@@ -256,19 +370,13 @@ export default function PaginaInventario() {
         <ModalEscanerCamara
           abierto={escanerAbierto}
           onCerrar={() => setEscanerAbierto(false)}
-          onScan={(codigo) => {
-            setBusqueda(codigo);
-            toast.success(`Código escaneado: ${codigo}`);
-          }}
+          onScan={procesarCodigoEscaneado}
         />
 
         <ModalEmparejamientoQR
           abierto={qrAbierto}
           onCerrar={() => setQrAbierto(false)}
-          onScan={(codigo) => {
-            setBusqueda(codigo);
-            toast.success(`Código recibido desde móvil: ${codigo}`);
-          }}
+          onScan={procesarCodigoEscaneado}
           modo="inventario"
         />
       </Tarjeta>
@@ -620,6 +728,14 @@ export default function PaginaInventario() {
         onCerrar={() => setProductoDetalle(null)}
         onEditar={abrirEditar}
         onRenovar={abrirRenovar}
+      />
+      <ModalDetalleMetrica
+        abierto={Boolean(detalleMetrica)}
+        onCerrar={() => setDetalleMetrica(null)}
+        titulo={detalleMetrica?.titulo}
+        descripcion={detalleMetrica?.descripcion}
+        resumen={detalleMetrica?.resumen || []}
+        detalles={detalleMetrica?.detalles || []}
       />
     </div>
   );

@@ -159,3 +159,36 @@ export function resumirCompras(compras = []) {
     tipo: "compras",
   };
 }
+
+export function resumirComprobantesFiscales(facturas = []) {
+  const validas = facturas.filter((factura) => factura && factura.estado !== "anulada");
+  const anuladas = facturas.filter((factura) => factura && factura.estado === "anulada");
+  const suma = (campo) =>
+    redondear(validas.reduce((total, factura) => total + (Number(factura[campo]) || 0), 0));
+  const porTipo = facturas.reduce((acumulado, factura) => {
+    const tipo = factura?.tipo || "venta";
+    acumulado[tipo] = (acumulado[tipo] || 0) + 1;
+    return acumulado;
+  }, {});
+
+  return {
+    totalComprobantes: validas.length,
+    totalDocumentos: facturas.length,
+    anuladas: anuladas.length,
+    porTipo,
+    baseImponibleUsd: suma("baseImponibleUsd"),
+    baseImponibleVes: suma("baseImponibleVes"),
+    ivaUsd: suma("ivaUsd"),
+    ivaVes: suma("ivaVes"),
+    igtfUsd: suma("igtfUsd"),
+    igtfVes: suma("igtfVes"),
+    totalUsd: suma("totalUsd"),
+    totalVes: suma("totalVes"),
+    retencionesUsd: suma("retencionesUsd"),
+    retencionesVes: suma("retencionesVes"),
+    totalRetenidoUsd: suma("retencionesUsd"),
+    totalRetenidoVes: suma("retencionesVes"),
+    tipoIva: PORCENTAJE_IVA,
+    tipoIgtf: PORCENTAJE_IGTF,
+  };
+}

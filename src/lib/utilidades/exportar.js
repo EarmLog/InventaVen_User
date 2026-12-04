@@ -2,10 +2,20 @@ import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import { autoTable } from "jspdf-autotable";
 
-export function exportarExcelReporte(datos, nombreHoja = "Reporte", nombreArchivo = "reporte.xlsx") {
-  const worksheet = XLSX.utils.json_to_sheet(datos);
+export function exportarExcelReporte(
+  datos,
+  nombreHoja = "Reporte",
+  nombreArchivo = "reporte.xlsx",
+  hojas = []
+) {
   const workbook = XLSX.utils.book_new();
+  const worksheet = XLSX.utils.json_to_sheet(datos);
   XLSX.utils.book_append_sheet(workbook, worksheet, nombreHoja.slice(0, 31));
+  hojas.forEach((hoja) => {
+    if (!hoja?.datos?.length) return;
+    const adicional = XLSX.utils.json_to_sheet(hoja.datos);
+    XLSX.utils.book_append_sheet(workbook, adicional, hoja.nombre.slice(0, 31));
+  });
   XLSX.writeFile(workbook, nombreArchivo);
 }
 
@@ -15,8 +25,11 @@ export function exportarPdfReporte({
   filas = [],
   nombreArchivo = "reporte.pdf",
   negocio = null,
+  resumen = [],
+  notas = [],
+  orientacion = "portrait",
 }) {
-  const doc = new jsPDF();
+  const doc = new jsPDF({ orientation: orientacion, unit: "mm", format: "a4" });
 
   doc.setFontSize(16);
   doc.setTextColor(15, 23, 42);
@@ -24,53 +37,71 @@ export function exportarPdfReporte({
 
   doc.setFontSize(10);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Generado: ${new Date().toLocaleString()}`, 14, 26);
+  doc.text(`Generado: ${new Date().toLocaleString("es-VE")}`, 14, 26);
 
   let y = 32;
   if (negocio?.nombre) {
     doc.setFontSize(10);
     doc.setTextColor(15, 23, 42);
     doc.text(`Negocio: ${negocio.nombre}`, 14, y);
-    y += 6;
+    y += 5;
     if (negocio.rif) {
       doc.text(`RIF: ${negocio.rif}`, 14, y);
       y += 5;
     }
     if (negocio.direccion) {
-      doc.text(`Direccion: ${negocio.direccion}`, 14, y);
+      doc.text(`Dirección: ${String(negocio.direccion).slice(0, 120)}`, 14, y);
       y += 5;
     }
     if (negocio.zonaPostal) {
-      doc.text(`Zona Postal: ${negocio.zonaPostal}`, 14, y);
+      doc.text(`Zona postal: ${negocio.zonaPostal}`, 14, y);
       y += 5;
     }
     y += 2;
   }
 
-  const inicioTabla = y + 4;
+  if (resumen.length) {
+    autoTable(doc, {
+      startY: y,
+      head: [["Indicador", "Valor"]],
+      body: resumen,
+      theme: "grid",
+      headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: "bold" },
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      columnStyles: { 0: { cellWidth: 80 } },
+    });
+    y = (doc.lastAutoTable?.finalY || y) + 6;
+  }
+
+  const inicioTabla = y;
   autoTable(doc, {
     startY: inicioTabla,
     head: [columnas],
     body: filas,
     theme: "grid",
     headStyles: { fillColor: [5, 150, 105], textColor: [255, 255, 255], fontStyle: "bold" },
-    styles: { fontSize: 9, cellPadding: 3 },
+    styles: { fontSize: 8, cellPadding: 2.5 },
   });
 
-  const finalTabla = doc.lastAutoTable?.finalY || inicioTabla + 20;
-  const totales = [];
-  for (let i = 0; i < columnas.length; i += 1) {
-    let suma = 0;
-    for (const fila of filas) {
-      const valor = Number(fila[i]);
-      if (Number.isFinite(valor)) suma += valor;
-    }
-    if (suma > 0) totales.push(`${columnas[i]}: ${suma.toFixed(2)}`);
-  }
-  if (totales.length) {
+  let finalY = doc.lastAutoTable?.finalY || inicioTabla + 20;
+  if (notas.length) {
+    const ancho = doc.internal.pageSize.getWidth() - 28;
     doc.setFontSize(9);
     doc.setTextColor(15, 23, 42);
-    doc.text(`Total: ${totales.join(" | ")}`, 14, finalTabla + 6);
+    const lineas = [];
+    notas.forEach((nota) => {
+      const texto = `- ${nota}`;
+      const partidas = doc.splitTextToSize(texto, ancho);
+      lineas.push(...partidas);
+    });
+    const alto = lineas.length * 4.5 + 10;
+    if (finalY + alto > doc.internal.pageSize.getHeight() - 14) {
+      doc.addPage();
+      finalY = 16;
+    }
+    doc.text("Notas para declaración / control fiscal", 14, finalY + 8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(lineas, 14, finalY + 14);
   }
 
   doc.save(nombreArchivo);

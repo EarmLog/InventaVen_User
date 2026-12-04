@@ -22,6 +22,7 @@ import EstadoVacio from "@/components/ui/EstadoVacio";
 import Etiqueta from "@/components/ui/Etiqueta";
 import Selector from "@/components/ui/Selector";
 import Tarjeta from "@/components/ui/Tarjeta";
+import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import { useTasa } from "@/context/TasaContext";
 import {
   listarAbonos,
@@ -71,6 +72,7 @@ export default function Deudores() {
   const [deudaDetalle, setDeudaDetalle] = useState(null);
   const [deudaAbono, setDeudaAbono] = useState(null);
   const [deudaSaldar, setDeudaSaldar] = useState(null);
+  const [detalleMetrica, setDetalleMetrica] = useState(null);
 
   const mapaClientes = useMemo(
     () =>
@@ -144,32 +146,64 @@ export default function Deudores() {
       valor: String(deudoresActivos),
       detalle: `${indicadores.deudasActivas} deuda${indicadores.deudasActivas === 1 ? "" : "s"} sin saldar`,
       Icono: Users,
+      resumen: [
+        { etiqueta: "Deudores activos", valor: String(deudoresActivos) },
+        { etiqueta: "Deudas activas", valor: String(indicadores.deudasActivas) },
+        { etiqueta: "Saldo en USD", valor: formatearUsd(indicadores.saldoUsd) },
+      ],
     },
     {
       etiqueta: "Saldo total USD",
       valor: formatearUsd(indicadores.saldoUsd),
       detalle: "Pendiente por cobrar",
       Icono: CircleDollarSign,
+      resumen: [
+        { etiqueta: "Saldo en USD", valor: formatearUsd(indicadores.saldoUsd) },
+        { etiqueta: "Saldo en Bs", valor: formatearVes(indicadores.saldoVes) },
+        { etiqueta: "Deudores activos", valor: String(deudoresActivos) },
+      ],
     },
     {
       etiqueta: "Saldo total VES",
       valor: formatearVes(indicadores.saldoVes),
       detalle: "Según saldo registrado",
       Icono: Wallet,
+      resumen: [
+        { etiqueta: "Saldo en Bs", valor: formatearVes(indicadores.saldoVes) },
+        { etiqueta: "Saldo en USD", valor: formatearUsd(indicadores.saldoUsd) },
+        { etiqueta: "Deudas activas", valor: String(indicadores.deudasActivas) },
+      ],
     },
     {
       etiqueta: "Total abonado",
       valor: formatearUsd(indicadores.abonadoUsd),
       detalle: formatearVes(indicadores.abonadoVes),
       Icono: ArrowDownLeft,
+      resumen: [
+        { etiqueta: "Abonado en USD", valor: formatearUsd(indicadores.abonadoUsd) },
+        { etiqueta: "Abonado en Bs", valor: formatearVes(indicadores.abonadoVes) },
+        { etiqueta: "Abonos registrados", valor: String(abonos.length) },
+      ],
     },
   ];
 
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {tarjetas.map(({ etiqueta, valor, detalle, Icono }) => (
-          <Tarjeta key={etiqueta}>
+        {tarjetas.map(({ etiqueta, valor, detalle, Icono, resumen }) => (
+          <Tarjeta
+            key={etiqueta}
+            as="button"
+            type="button"
+            onClick={() =>
+              setDetalleMetrica({
+                titulo: etiqueta,
+                descripcion: "Resumen informativo de deudas y cobranzas.",
+                resumen,
+              })
+            }
+            className="text-left transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
@@ -178,6 +212,9 @@ export default function Deudores() {
                 <p className="mt-1 truncate text-xl font-bold tracking-tight">{valor}</p>
                 <p className="mt-1 truncate text-[11px] text-[var(--texto-tenue)]">
                   {detalle}
+                </p>
+                <p className="mt-2 text-[10px] font-semibold text-[var(--primario)]">
+                  Ver detalle
                 </p>
               </div>
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primario-suave)] text-[var(--primario-fuerte)]">
@@ -493,6 +530,13 @@ export default function Deudores() {
         </>
       )}
 
+      <ModalDetalleMetrica
+        abierto={Boolean(detalleMetrica)}
+        onCerrar={() => setDetalleMetrica(null)}
+        titulo={detalleMetrica?.titulo}
+        descripcion={detalleMetrica?.descripcion}
+        resumen={detalleMetrica?.resumen || []}
+      />
       <ModalCliente
         abierto={modalCliente}
         cliente={clienteEditando}
