@@ -15,6 +15,8 @@ export const METODOS_PAGO_RECARGA = TIPOS_PAGO.filter(
   (tipo) => tipo.valor !== "deuda"
 );
 
+export const MONTES_ACCESO_RAPIDO_RECARGA = [500, 1000, 1500, 2000];
+
 export function esMetodoConCargoPunto(metodoPago) {
   return metodoPago === "tarjeta" || metodoPago === "biopago";
 }

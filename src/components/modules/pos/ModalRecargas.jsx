@@ -25,7 +25,6 @@ import { useSesion } from "@/context/SesionContext";
 import {
   anularRecarga,
   guardarComisionRecargasPct,
-  listarMontosRecarga,
   listarOperadoresRecarga,
   registrarRecarga,
 } from "@/lib/db/recargas";
@@ -35,6 +34,7 @@ import {
   etiquetaEstadoRecarga,
   etiquetaMetodoPagoRecarga,
   METODOS_PAGO_RECARGA,
+  MONTES_ACCESO_RAPIDO_RECARGA,
   resumirRecargas,
 } from "@/lib/utilidades/recargas";
 import {
@@ -72,7 +72,6 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
 
   const operadores =
     useLiveQuery(() => listarOperadoresRecarga(), [], []) || [];
-  const montos = useLiveQuery(() => listarMontosRecarga(), [], []) || [];
   const recargas = useLiveQuery(
     () => (db ? db.recargas.orderBy("fecha").reverse().toArray() : []),
     [],
@@ -92,14 +91,6 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
   const operadoresActivos = useMemo(
     () => operadores.filter((operador) => operador.activo !== false),
     [operadores]
-  );
-  const montosOperador = useMemo(
-    () =>
-      montos.filter(
-        (registro) =>
-          registro.operadorId === operadorId && registro.activo !== false
-      ),
-    [montos, operadorId]
   );
   const comisionGuardada = Math.min(
     100,
@@ -161,16 +152,6 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     }
   }, [abierto, operadoresActivos, operadorId]);
 
-  useEffect(() => {
-    if (!abierto) return;
-    if (!montosOperador.length) {
-      setMonto("");
-      return;
-    }
-    if (!montosOperador.some((registro) => String(registro.monto) === String(monto))) {
-      setMonto(String(montosOperador[0].monto));
-    }
-  }, [abierto, montosOperador, monto]);
 
   async function guardarComision() {
     try {
@@ -336,7 +317,7 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
         <Boton
           onClick={venderRecarga}
           cargando={procesando}
-          disabled={!operadoresActivos.length || !montosOperador.length}
+          disabled={!operadoresActivos.length}
         >
           <Wallet className="h-4 w-4" />
           Registrar recarga · {formatearVes(totales.totalCobrado)}
@@ -395,11 +376,29 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
 
         {vista === "vender" ? (
           <>
-            {!operadoresActivos.length || !montosOperador.length ? (
+            {!operadoresActivos.length ? (
               <Alerta tipo="advertencia" titulo="Sin configuración de recargas">
-                Agrega operadores y montos activos en Configuración para poder vender.
+                Agrega operadores activos en Configuración para poder vender.
               </Alerta>
             ) : null}
+
+            <div className="space-y-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+                Accesos rápidos
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {MONTES_ACCESO_RAPIDO_RECARGA.map((montoRapido) => (
+                  <button
+                    key={montoRapido}
+                    type="button"
+                    onClick={() => setMonto(String(montoRapido))}
+                    className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2 text-sm font-semibold text-[var(--texto)] transition hover:brightness-95"
+                  >
+                    Recargar {formatearVes(montoRapido)}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Campo etiqueta="Operador" requerido>
@@ -415,16 +414,15 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
                 </Selector>
               </Campo>
               <Campo etiqueta="Monto de recarga" requerido>
-                <Selector
+                <Entrada
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
                   value={monto}
                   onChange={(evento) => setMonto(evento.target.value)}
-                >
-                  {montosOperador.map((registro) => (
-                    <option key={registro.id} value={registro.monto}>
-                      {formatearVes(registro.monto)}
-                    </option>
-                  ))}
-                </Selector>
+                  placeholder="0.00"
+                />
               </Campo>
               <Campo
                 etiqueta="Comisión (%)"
