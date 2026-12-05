@@ -11,6 +11,7 @@ import { solicitarConfiguracion } from "@/lib/api/auth";
 import BarraLateral from "@/components/layout/BarraLateral";
 import BarraSuperior from "@/components/layout/BarraSuperior";
 import IndicadorConexion from "@/components/ui/IndicadorConexion";
+import VersionApp from "@/components/ui/VersionApp";
 import ProveedorDiagnostico from "@/components/proveedores/ProveedorDiagnostico";
 import { asegurarDatosIniciales, configurarBaseDatosUsuario } from "@/lib/db/baseDatos";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
@@ -243,6 +244,7 @@ function ContenidoPanel({ children }) {
         </footer>
       </div>
       <IndicadorConexion />
+      <VersionApp />
     </div>
   );
 }

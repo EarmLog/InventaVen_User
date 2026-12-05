@@ -1,4 +1,9 @@
 import withSerwistInit from "@serwist/next";
+import { readFileSync } from "node:fs";
+
+const paquete = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8")
+);
 
 const withSerwist = withSerwistInit({
   swSrc: "src/sw.js",
@@ -18,6 +23,9 @@ const nextConfig = {
   output: "standalone",
   reactStrictMode: true,
   eslint: { ignoreDuringBuilds: true },
+  env: {
+    NEXT_PUBLIC_APP_VERSION: paquete.version,
+  },
   async headers() {
     return [
       { source: "/tienda/:path*", headers: cabecerasPrivacidad },

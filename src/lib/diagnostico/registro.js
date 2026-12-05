@@ -1,11 +1,11 @@
 import { NOMBRE_APP } from "@/lib/utilidades/constantes";
 import { generarId } from "@/lib/utilidades/formato";
+import { VERSION_APP } from "@/lib/version";
 import { sanearTexto, sanearValor } from "./saneamiento";
 
 const CLAVE_EVENTOS = "inventaven-diagnostico-eventos";
 const EVENTO_ACTUALIZACION = "inventaven-diagnostico";
 const MAX_EVENTOS = 200;
-const VERSION_APP = process.env.NEXT_PUBLIC_APP_VERSION || "0.1.0";
 
 let memoriaEventos = [];
 let restaurarCaptura = null;

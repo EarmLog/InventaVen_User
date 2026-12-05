@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+
+if [ "${INVENTAVEN_SKIP_VERSION:-0}" = "1" ]; then
+  exit 0
+fi
+
+DIRECTORIO_GIT="$(git rev-parse --git-dir)"
+
+# No incrementar la versión al reproducir commits existentes.
+if [ -f "$DIRECTORIO_GIT/MERGE_HEAD" ] ||
+   [ -d "$DIRECTORIO_GIT/rebase-merge" ] ||
+   [ -d "$DIRECTORIO_GIT/rebase-apply" ] ||
+   [ -f "$DIRECTORIO_GIT/CHERRY_PICK_HEAD" ]; then
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "InventaVen: Node no está disponible; se omite el incremento de versión." >&2
+  exit 0
+fi
+
+node scripts/incrementar-version.mjs
+git add package.json package-lock.json

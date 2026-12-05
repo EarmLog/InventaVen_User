@@ -6,6 +6,7 @@ import {
   ScanBarcode,
   ShieldCheck,
 } from "lucide-react";
+import VersionApp from "@/components/ui/VersionApp";
 
 const beneficios = [
   {
@@ -103,6 +104,7 @@ export default function LayoutAutenticacion({ children }) {
           {children}
         </div>
       </main>
+      <VersionApp />
     </div>
   );
 }

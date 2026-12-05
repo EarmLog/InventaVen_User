@@ -27,6 +27,7 @@ import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
 import ConfiguracionRecargas from "@/components/modules/configuracion/ConfiguracionRecargas";
+import EstadoOffline from "@/components/modules/configuracion/EstadoOffline";
 import PanelDiagnostico from "@/components/modules/configuracion/PanelDiagnostico";
 import Boton from "@/components/ui/Boton";
 import Campo from "@/components/ui/Campo";
@@ -38,6 +39,12 @@ import Modal from "@/components/ui/Modal";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import Alerta from "@/components/ui/Alerta";
 import { descargarRespaldo, restaurarRespaldo } from "@/lib/db/respaldo";
+import {
+  auditarCacheApp,
+  calentarRutasSinConexion,
+  esperarControladorServiceWorker,
+} from "@/lib/cacheApp";
+import { ETIQUETA_VERSION } from "@/lib/version";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
 import {
   descargarRespaldoNube,
@@ -141,6 +148,14 @@ export default function PaginaConfiguracion() {
   const [comisionCashea, setComisionCashea] = useState("0");
   const [guardandoComision, setGuardandoComision] = useState(false);
   const ajustesInicializados = useRef(false);
+
+  useEffect(() => {
+    const parametros = new URLSearchParams(window.location.search);
+    const seccion = parametros.get("seccion");
+    if (seccion) {
+      setSeccionAbierta(seccion);
+    }
+  }, []);
 
   const productos =
     useLiveQuery(() => (db ? db.productos.count() : 0), [], 0) || 0;
@@ -437,6 +452,12 @@ export default function PaginaConfiguracion() {
       toast.error("Este navegador no permite el modo sin conexión.");
       return;
     }
+
+    if (!navigator.onLine) {
+      toast.error("Necesitas conexión a internet para descargar el modo sin conexión.");
+      return;
+    }
+
     setPreparandoOffline(true);
     try {
       await Promise.race([
@@ -448,24 +469,20 @@ export default function PaginaConfiguracion() {
           )
         ),
       ]);
-      const rutas = [
-        "/panel",
-        "/panel/inventario",
-        "/panel/pos",
-        "/panel/deudas-pendientes",
-        "/panel/deudas-pendientes?pestana=pendientes",
-        "/panel/analisis",
-        "/panel/fiscal",
-        "/panel/auditoria",
-        "/panel/tienda",
-        "/panel/configuracion",
-        "/offline",
-      ];
-      await Promise.all(
-        rutas.map((ruta) =>
-          fetch(ruta, { cache: "reload" }).catch(() => null)
-        )
-      );
+
+      const tieneControl = await esperarControladorServiceWorker(5000);
+      if (!tieneControl) {
+        throw new Error(
+          "El service worker todavía no controla esta pestaña. Recarga la app e intenta de nuevo."
+        );
+      }
+
+      const calentado = await calentarRutasSinConexion();
+      if (calentado.guardadas === 0) {
+        throw new Error(
+          "No se pudo descargar ninguna pantalla. Verifica tu conexión e intenta de nuevo."
+        );
+      }
 
       const productos = await listarProductos().catch(() => []);
       const tokensImagenes = [
@@ -493,12 +510,47 @@ export default function PaginaConfiguracion() {
       if (navigator.storage?.persist) {
         await navigator.storage.persist().catch(() => null);
       }
+
+      let auditoria = await auditarCacheApp();
+      for (
+        let intento = 0;
+        intento < 2 &&
+        calentado.fallidas.length === 0 &&
+        !auditoria.completo;
+        intento += 1
+      ) {
+        await new Promise((resolver) => setTimeout(resolver, 450));
+        auditoria = await auditarCacheApp();
+      }
+
+      if (calentado.fallidas.length > 0) {
+        const rutasFallidas = calentado.fallidas
+          .map((fallida) => fallida.ruta)
+          .join(", ");
+        toast.warning(
+          `Se guardaron ${calentado.guardadas} de ${calentado.resultados.length} pantallas. Revisa: ${rutasFallidas}.`
+        );
+        return;
+      }
+
+      if (!auditoria.completo) {
+        const faltantes = auditoria.rutas
+          .filter((ruta) => !ruta.guardada)
+          .map((ruta) => ruta.nombre)
+          .join(", ");
+        toast.warning(
+          `Las pantallas se descargaron, pero la verificación aún reporta pendientes: ${faltantes || "Service Worker sin control"}. Vuelve a verificar en unos segundos.`
+        );
+        return;
+      }
+
       toast.success(
-        `Modo sin conexión preparado. Se guardaron ${imagenesGuardadas} imágenes. Abre la app desde el acceso directo aunque no tengas internet.`
+        `Modo sin conexión listo. Se guardaron ${imagenesGuardadas} imágenes y ${auditoria.rutasGuardadas} pantallas. Abre la app desde el acceso directo aunque no tengas internet.`
       );
-    } catch {
+    } catch (error) {
       toast.error(
-        "No se pudo preparar el modo sin conexión. Abre la app una vez con internet e intenta de nuevo."
+        error?.message ||
+          "No se pudo preparar el modo sin conexión. Abre la app una vez con internet e intenta de nuevo."
       );
     } finally {
       setPreparandoOffline(false);
@@ -1122,22 +1174,10 @@ export default function PaginaConfiguracion() {
           descripcion="Deja la app guardada en este dispositivo para abrirla sin internet."
           tono="primario"
         >
-          <Alerta tipo="info">
-            Después de prepararlo, abre InventaVen desde el acceso directo del navegador.
-            Tus datos siguen guardados localmente en este equipo.
-          </Alerta>
-          <Boton
-            variante="secundario"
-            onClick={prepararModoSinConexion}
-            cargando={preparandoOffline}
-            className="mt-3 w-full"
-          >
-            <Wifi className="h-4 w-4" />
-            Preparar modo sin conexión
-          </Boton>
-          <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
-            En PC funciona mejor con Chrome o Edge. En teléfonos el soporte puede variar.
-          </p>
+          <EstadoOffline
+            preparando={preparandoOffline}
+            onPreparar={prepararModoSinConexion}
+          />
         </SeccionConfiguracion>
 
         <SeccionConfiguracion
@@ -1195,6 +1235,21 @@ export default function PaginaConfiguracion() {
             </p>
           </div>
         </SeccionConfiguracion>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] px-4 py-3">
+          <div>
+            <p className="text-xs font-bold">InventaVen</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              Inventario, POS y análisis con datos locales en este dispositivo.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-[var(--texto-suave)]">
+              Versión instalada
+            </span>
+            <Etiqueta variante="info">{ETIQUETA_VERSION}</Etiqueta>
+          </div>
+        </div>
       </div>
 
       <Modal
