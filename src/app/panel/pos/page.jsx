@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db/baseDatos";
+import { registrarVenta } from "@/lib/db/repositorios";
 import { useTasa } from "@/context/TasaContext";
 import { useSesion } from "@/context/SesionContext";
 import Tarjeta from "@/components/ui/Tarjeta";
@@ -31,6 +32,7 @@ import PanelCarrito from "@/components/modules/pos/PanelCarrito";
 import ModalCobro from "@/components/modules/pos/ModalCobro";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalRecargas from "@/components/modules/pos/ModalRecargas";
+import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
 import { PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
   calcularDescuentoOferta,
@@ -281,6 +283,35 @@ export default function PaginaPOS() {
     setFactura(venta);
   }
 
+  async function alConfirmarVentaPorVoz(solicitud) {
+    const product = solicitud?.product;
+    const quantity = Number(solicitud?.quantity) || 1;
+    const variante = solicitud?.variante || null;
+    const total = Number(solicitud?.total) || 0;
+    if (!product) return;
+    try {
+      const venta = await registrarVenta({
+        items: [
+          {
+            productoId: product.id,
+            varianteId: variante?.id || null,
+            cantidad: quantity,
+          },
+        ],
+        tipoPago: "efectivo",
+        tasaUsd: Number(tasa) || 0,
+        montoRecibidoVes: total,
+        aplicarIva,
+        porcentajeIva: PORCENTAJE_IVA,
+      });
+      toast.success(`Venta ${venta.numeroFactura} registrada.`);
+      setCobrando(false);
+      setFactura(venta);
+    } catch (error) {
+      toast.error(error?.message || "No se pudo registrar la venta.");
+    }
+  }
+
   const contenidoCarrito = (
     <PanelCarrito
       lineas={lineas}
@@ -349,6 +380,12 @@ export default function PaginaPOS() {
                   </option>
                 ))}
               </Selector>
+              <AsistenteVozPOS
+                productos={activos}
+                aplicarIva={aplicarIva}
+                porcentajeIva={PORCENTAJE_IVA}
+                onConfirmSale={alConfirmarVentaPorVoz}
+              />
               <Boton
                 variante="secundario"
                 onClick={() => setEscanerAbierto(true)}
