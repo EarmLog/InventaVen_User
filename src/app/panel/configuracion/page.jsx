@@ -26,6 +26,7 @@ import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
+import ConfiguracionRecargas from "@/components/modules/configuracion/ConfiguracionRecargas";
 import PanelDiagnostico from "@/components/modules/configuracion/PanelDiagnostico";
 import Boton from "@/components/ui/Boton";
 import Campo from "@/components/ui/Campo";
@@ -911,6 +912,8 @@ export default function PaginaConfiguracion() {
             </div>
           </div>
         </SeccionConfiguracion>
+
+        <ConfiguracionRecargas />
 
         <SeccionConfiguracion
           id="apariencia"

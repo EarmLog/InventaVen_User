@@ -10,14 +10,16 @@ function dosDigitos(valor) {
   return String(valor).padStart(2, "0");
 }
 
-export function nombreCopiaNube(fecha = new Date()) {
+export function nombreCopiaNube(fecha = new Date(), tipo = "local") {
   const anio = fecha.getFullYear();
   const mes = dosDigitos(fecha.getMonth() + 1);
   const dia = dosDigitos(fecha.getDate());
   const hora = dosDigitos(fecha.getHours());
   const minuto = dosDigitos(fecha.getMinutes());
   const segundo = dosDigitos(fecha.getSeconds());
-  return `${anio}-${mes}-${dia}_${hora}-${minuto}-${segundo}.zip`;
+  const milisegundo = String(fecha.getMilliseconds()).padStart(3, "0");
+  const sufijo = tipo === "sync" ? "-sync" : "-local";
+  return `${anio}-${mes}-${dia}_${hora}-${minuto}-${segundo}-${milisegundo}${sufijo}.zip`;
 }
 
 export function fechaLocalClave(fecha = new Date()) {
@@ -28,9 +30,29 @@ export function fechaLocalClave(fecha = new Date()) {
 }
 
 export function fechaDesdeNombreCopia(nombre) {
-  const coincidencia = String(nombre || "").match(/^(\d{4}-\d{2}-\d{2})_/);
-  if (!coincidencia) return null;
-  const fecha = new Date(`${coincidencia[1]}T00:00:00`);
+  const texto = String(nombre || "");
+  const coincidencia = texto.match(
+    /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:-(\d{3}))?/
+  );
+  if (coincidencia) {
+    const fecha = new Date(
+      Number(coincidencia[1]),
+      Number(coincidencia[2]) - 1,
+      Number(coincidencia[3]),
+      Number(coincidencia[4]),
+      Number(coincidencia[5]),
+      Number(coincidencia[6]),
+      Number(coincidencia[7] || 0)
+    );
+    return Number.isNaN(fecha.getTime()) ? null : fecha;
+  }
+  const legado = texto.match(/respaldo_(\d{4})-(\d{2})-(\d{2})\.zip$/i);
+  if (!legado) return null;
+  const fecha = new Date(
+    Number(legado[1]),
+    Number(legado[2]) - 1,
+    Number(legado[3])
+  );
   return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
@@ -79,6 +101,7 @@ export async function listarRespaldosNube() {
       actualizadoEn: archivo.updated_at || null,
       tamano: Number(archivo.metadata?.size || 0),
       fecha: fechaDesdeNombreCopia(archivo.name),
+      tipo: /-sync\.zip$/i.test(archivo.name) ? "sync" : "local",
     }))
     .sort((a, b) => {
       const fechaA = a.fecha?.getTime() || 0;
@@ -92,7 +115,13 @@ export async function subirRespaldoNube({ blob, nombre } = {}) {
     throw new Error("Sin conexión. La copia en la nube se hará cuando vuelvas a internet.");
   }
   const { supabase, usuario } = await obtenerUsuarioNube();
-  const respaldo = blob && nombre ? { blob, nombre } : await generarRespaldoZip();
+  let respaldo;
+  if (blob && nombre) {
+    respaldo = { blob, nombre };
+  } else {
+    const generado = await generarRespaldoZip();
+    respaldo = { blob: generado.blob, nombre: nombreCopiaNube(new Date(), "local") };
+  }
   const ruta = `${usuario.id}/${respaldo.nombre}`;
 
   const { error } = await supabase.storage

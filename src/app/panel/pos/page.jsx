@@ -12,6 +12,7 @@ import {
   Search,
   ShoppingCart,
   Tag,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db/baseDatos";
@@ -29,6 +30,7 @@ import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
 import PanelCarrito from "@/components/modules/pos/PanelCarrito";
 import ModalCobro from "@/components/modules/pos/ModalCobro";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
+import ModalRecargas from "@/components/modules/pos/ModalRecargas";
 import { PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
   calcularDescuentoOferta,
@@ -63,6 +65,7 @@ export default function PaginaPOS() {
   const [aplicarIva, setAplicarIva] = useState(true);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
+  const [recargasAbierto, setRecargasAbierto] = useState(false);
 
   const activos = useMemo(
     () => productos.filter((producto) => producto.activo !== false),
@@ -304,6 +307,14 @@ export default function PaginaPOS() {
           <Etiqueta variante={Number(tasa) > 0 ? "exito" : "advertencia"}>
             {Number(tasa) > 0 ? `Tasa: ${formatearVes(tasa)}` : "Tasa no disponible"}
           </Etiqueta>
+          <Boton
+            variante="secundario"
+            onClick={() => setRecargasAbierto(true)}
+            title="Vender recargas"
+          >
+            <Wallet className="h-4 w-4 text-[var(--primario)]" />
+            Recargas
+          </Boton>
           <Link
             href="/panel/inventario"
             className="inline-flex items-center gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-xs font-semibold transition hover:bg-[var(--superficie-2)]"
@@ -581,6 +592,13 @@ export default function PaginaPOS() {
         venta={factura}
         perfil={perfil}
         onCerrar={() => setFactura(null)}
+      />
+
+      <ModalRecargas
+        abierto={recargasAbierto}
+        onCerrar={() => setRecargasAbierto(false)}
+        tasa={tasa}
+        perfil={perfil}
       />
     </div>
   );

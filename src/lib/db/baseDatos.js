@@ -1,5 +1,9 @@
 import Dexie from "dexie";
 import { NOMBRE_BASE_DATOS, CLAVES_AJUSTES, SECUENCIAS } from "@/lib/utilidades/constantes";
+import {
+  MONTOS_RECARGA_INICIALES,
+  OPERADORES_RECARGA_INICIALES,
+} from "@/lib/utilidades/recargas";
 
 class BaseDatosInventaVen extends Dexie {
   constructor(sufijo = "public") {
@@ -156,6 +160,35 @@ class BaseDatosInventaVen extends Dexie {
       imagenesProducto: "id, productoId, creadoEn, actualizadoEn",
       diagnosticos: "id, creadoEn, estado, categoria, enviadoEn",
     });
+    this.version(10).stores({
+      productos:
+        "id, sku, nombre, categoria, activo, creadoEn, actualizadoEn, fechaRenovacion, visibleTienda",
+      ventas:
+        "id, codigo, numeroFactura, fecha, estado, tipoPago, creadoEn, esCredito, deudaId",
+      ajustes: "clave",
+      secuencias: "nombre",
+      movimientos: "id, productoId, varianteId, tipo, fecha",
+      facturasFiscales:
+        "id, ventaId, tipo, estado, fecha, totalUsd, createdAt, updatedAt",
+      auditorias:
+        "id, usuarioId, accion, entidad, entidadId, fecha, detalle",
+      operacionesEspeciales:
+        "id, tipo, entidadId, entidadTipo, fecha, detalle, estado",
+      proveedores: "id, nombre, rif, telefono, email, creadoEn",
+      compras: "id, fecha, tipo, estado, totalUsd, createdAt, updatedAt",
+      cajas: "id, nombre, codigo, estado, creador, fechaCreacion, fechaCierre",
+      clientes: "id, nombre, telefono, documento, creadoEn, actualizadoEn",
+      deudas:
+        "id, ventaId, clienteId, origen, estado, fecha, saldoUsd, saldoVes, creadoEn, actualizadoEn",
+      abonos:
+        "id, deudaId, clienteId, ventaId, fecha, montoUsd, montoVes, metodoPago",
+      imagenesProducto: "id, productoId, creadoEn, actualizadoEn",
+      diagnosticos: "id, creadoEn, estado, categoria, enviadoEn",
+      operadoresRecarga: "id, nombre, activo, orden, creadoEn, actualizadoEn",
+      montosRecarga: "id, operadorId, monto, activo, orden",
+      recargas:
+        "id, codigo, fecha, operadorId, estado, metodoPago, creadoEn, anuladaEn",
+    });
   }
 }
 
@@ -164,9 +197,13 @@ export let db = typeof window !== "undefined" ? new BaseDatosInventaVen("public"
 export async function configurarBaseDatosUsuario(userId) {
   if (typeof window === "undefined") return;
   const sufijo = userId ? userId.replace(/[^a-zA-Z0-9_-]/g, "_") : "public";
-  if (db && db.isOpen()) {
-    await db.close();
+  const nombre = `${NOMBRE_BASE_DATOS}_${sufijo}`;
+  if (db && db.name === nombre) {
+    if (!db.isOpen()) await db.open();
+    return db;
   }
+  // No cerramos la instancia anterior: algún proveedor puede tener consultas
+  // en curso con la base pública mientras se configura la base del usuario.
   db = new BaseDatosInventaVen(sufijo);
   if (!db.isOpen()) {
     await db.open();
@@ -200,6 +237,8 @@ export async function asegurarDatosIniciales() {
     { clave: CLAVES_AJUSTES.METODO_DEUDA_ACTIVO, valor: false },
     { clave: CLAVES_AJUSTES.ACTUALIZAR_SALDOS_DEUDOR_DOLAR, valor: false },
     { clave: CLAVES_AJUSTES.COMISION_CASHEA, valor: 0 },
+    { clave: CLAVES_AJUSTES.COMISION_RECARGAS_PCT, valor: 0 },
+    { clave: CLAVES_AJUSTES.CARGO_PUNTO_PCT, valor: 0 },
     { clave: CLAVES_AJUSTES.TIENDA_ACTIVA, valor: false },
     { clave: CLAVES_AJUSTES.TIENDA_PUBLICADA_EN, valor: null },
     { clave: CLAVES_AJUSTES.TIENDA_TELEFONO, valor: "" },
@@ -216,15 +255,45 @@ export async function asegurarDatosIniciales() {
     { nombre: SECUENCIAS.VENTAS, valor: 0 },
     { nombre: SECUENCIAS.FACTURAS, valor: 0 },
     { nombre: SECUENCIAS.DEUDAS, valor: 0 },
+    { nombre: SECUENCIAS.RECARGAS, valor: 0 },
   ];
-  await db.transaction("rw", db.ajustes, db.secuencias, async () => {
-    for (const ajuste of ajustesIniciales) {
-      const existente = await db.ajustes.get(ajuste.clave);
-      if (!existente) await db.ajustes.put(ajuste);
+  await db.transaction(
+    "rw",
+    db.ajustes,
+    db.secuencias,
+    db.operadoresRecarga,
+    db.montosRecarga,
+    async () => {
+      const ahora = new Date().toISOString();
+      for (const ajuste of ajustesIniciales) {
+        const existente = await db.ajustes.get(ajuste.clave);
+        if (!existente) await db.ajustes.put(ajuste);
+      }
+      for (const secuencia of secuenciasIniciales) {
+        const existente = await db.secuencias.get(secuencia.nombre);
+        if (!existente) await db.secuencias.put(secuencia);
+      }
+      const operadores = await db.operadoresRecarga.count();
+      if (!operadores) {
+        await db.operadoresRecarga.bulkPut(
+          OPERADORES_RECARGA_INICIALES.map((operador) => ({
+            ...operador,
+            creadoEn: ahora,
+            actualizadoEn: ahora,
+          }))
+        );
+        const montos = Object.entries(MONTOS_RECARGA_INICIALES).flatMap(
+          ([operadorId, valores]) =>
+            valores.map((monto, indice) => ({
+              id: `${operadorId}-${monto}`,
+              operadorId,
+              monto,
+              activo: true,
+              orden: indice + 1,
+            }))
+        );
+        await db.montosRecarga.bulkPut(montos);
+      }
     }
-    for (const secuencia of secuenciasIniciales) {
-      const existente = await db.secuencias.get(secuencia.nombre);
-      if (!existente) await db.secuencias.put(secuencia);
-    }
-  });
+  );
 }

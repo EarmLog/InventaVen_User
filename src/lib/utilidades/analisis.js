@@ -78,6 +78,12 @@ function redondearTotales(totales) {
     descuentoVes: redondear(totales.descuentoVes),
     ivaUsd: redondear(totales.ivaUsd),
     ivaVes: redondear(totales.ivaVes),
+    cargoPuntoUsd: redondear(totales.cargoPuntoUsd),
+    cargoPuntoVes: redondear(totales.cargoPuntoVes),
+    gananciaNetaUsd: redondear(totales.gananciaNetaUsd),
+    gananciaNetaVes: redondear(totales.gananciaNetaVes),
+    totalCobradoUsd: redondear(totales.totalCobradoUsd),
+    totalCobradoVes: redondear(totales.totalCobradoVes),
     unidades: redondear(totales.unidades, 3),
     margenUsd: redondear(totales.margenUsd, 1),
     margenVes: redondear(totales.margenVes, 1),
@@ -101,6 +107,12 @@ export function calcularTotales(ventas = []) {
     descuentoVes: 0,
     ivaUsd: 0,
     ivaVes: 0,
+    cargoPuntoUsd: 0,
+    cargoPuntoVes: 0,
+    gananciaNetaUsd: 0,
+    gananciaNetaVes: 0,
+    totalCobradoUsd: 0,
+    totalCobradoVes: 0,
     unidades: 0,
     margenUsd: 0,
     margenVes: 0,
@@ -135,6 +147,18 @@ export function calcularTotales(ventas = []) {
     totales.descuentoVes += Number(venta.descuentoVes) || 0;
     totales.ivaUsd += Number(venta.ivaUsd) || 0;
     totales.ivaVes += Number(venta.ivaVes) || 0;
+    const cargoPuntoVes = Number(venta.cargoPuntoVes) || 0;
+    const cargoPuntoUsd = Number.isFinite(Number(venta.cargoPuntoUsd))
+      ? Number(venta.cargoPuntoUsd)
+      : tasa > 0
+        ? cargoPuntoVes / tasa
+        : 0;
+    totales.cargoPuntoUsd += cargoPuntoUsd;
+    totales.cargoPuntoVes += cargoPuntoVes;
+    totales.gananciaNetaUsd += gananciaUsd - cargoPuntoUsd;
+    totales.gananciaNetaVes += (gananciaUsd - cargoPuntoUsd) * tasa;
+    totales.totalCobradoUsd += Number(venta.totalCobradoUsd) || totalUsd;
+    totales.totalCobradoVes += Number(venta.totalCobradoVes) || totalVes;
     totales.unidades += (venta.items || []).reduce(
       (total, item) => total + (Number(item.cantidad) || 0),
       0

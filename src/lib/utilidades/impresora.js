@@ -86,13 +86,17 @@ export async function imprimirTicketTermico(venta, negocio = {}) {
       <span>IVA G (${venta.porcentajeIva || 16},00):</span>
       <span class="text-right">${formatearVes(venta.ivaVes)}</span>
     </div>
+    ${Number(venta.cargoPuntoVes) > 0 ? `<div class="flex" style="margin-top: 2px;">
+      <span>CARGO PUNTO (${venta.cargoPuntoPct}%):</span>
+      <span class="text-right">${formatearVes(venta.cargoPuntoVes)}</span>
+    </div>` : ""}
     <div class="flex font-bold" style="margin-top: 4px;">
       <span>TOTAL:</span>
-      <span class="text-right">${formatearVes(venta.totalVes)}</span>
+      <span class="text-right">${formatearVes(venta.totalCobradoVes ?? venta.totalVes)}</span>
     </div>
     <div class="flex">
       <span>PAGO (${venta.tipoPago}):</span>
-      <span class="text-right">${formatearVes(venta.totalVes)}</span>
+      <span class="text-right">${formatearVes(venta.totalCobradoVes ?? venta.totalVes)}</span>
     </div>
     <div class="flex">
       <span>CAMBIO:</span>

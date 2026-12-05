@@ -33,6 +33,7 @@ import Selector from "@/components/ui/Selector";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalReportarError from "@/components/modules/analisis/ModalReportarError";
+import ActualizacionPrecios from "@/components/modules/analisis/ActualizacionPrecios";
 import {
   GraficoCategorias,
   GraficoComparacion,
@@ -507,6 +508,10 @@ export default function PaginaAnalisis() {
     { Indicador: "Descuentos VES", Valor: formatearVes(totales.descuentoVes) },
     { Indicador: "IVA USD", Valor: formatearUsd(totales.ivaUsd) },
     { Indicador: "IVA VES", Valor: formatearVes(totales.ivaVes) },
+    { Indicador: "Cargo por punto USD", Valor: formatearUsd(totales.cargoPuntoUsd) },
+    { Indicador: "Cargo por punto VES", Valor: formatearVes(totales.cargoPuntoVes) },
+    { Indicador: "Ganancia neta USD", Valor: formatearUsd(totales.gananciaNetaUsd) },
+    { Indicador: "Ganancia neta VES", Valor: formatearVes(totales.gananciaNetaVes) },
     { Indicador: "Abonos cobrados USD", Valor: formatearUsd(resumenDeudas.abonadoUsd) },
     { Indicador: "Abonos cobrados VES", Valor: formatearVes(resumenDeudas.abonadoVes) },
   ];
@@ -529,6 +534,10 @@ export default function PaginaAnalisis() {
       "Total USD": redondear(venta.totalUsd),
       "Costo USD": redondear(venta.costoTotalUsd),
       "Ganancia USD": redondear(gananciaUsd),
+      "Cargo punto USD": redondear(venta.cargoPuntoUsd),
+      "Ganancia neta USD": redondear(
+        gananciaUsd - (Number(venta.cargoPuntoUsd) || 0)
+      ),
       "Margen %": baseUsd > 0 ? redondear((gananciaUsd / baseUsd) * 100, 1) : 0,
       "Total VES": redondear(venta.totalVes),
       "Ganancia VES": redondear(gananciaUsd * tasa),
@@ -877,6 +886,58 @@ export default function PaginaAnalisis() {
           }
         />
       </div>
+
+      <ActualizacionPrecios />
+
+      <Tarjeta className="p-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Cargo por punto
+            </p>
+            <p className="mt-1 text-lg font-bold">
+              {formatearMonto(
+                totales.cargoPuntoUsd,
+                totales.cargoPuntoVes,
+                moneda
+              )}
+            </p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              Gasto financiero de tarjeta/punto y Biopago.
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Ganancia neta
+            </p>
+            <p className="mt-1 text-lg font-bold text-[var(--primario-fuerte)]">
+              {formatearMonto(
+                totales.gananciaNetaUsd,
+                totales.gananciaNetaVes,
+                moneda
+              )}
+            </p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              Ganancia bruta menos cargo por punto.
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Total cobrado con punto
+            </p>
+            <p className="mt-1 text-lg font-bold">
+              {formatearMonto(
+                totales.totalCobradoUsd,
+                totales.totalCobradoVes,
+                moneda
+              )}
+            </p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              Incluye el cargo sumado al total del cliente.
+            </p>
+          </div>
+        </div>
+      </Tarjeta>
 
       <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
         <Tarjeta className="min-w-0 p-4 sm:p-5">

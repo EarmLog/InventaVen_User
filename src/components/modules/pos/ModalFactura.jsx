@@ -144,11 +144,21 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
               <span>{formatearVes(venta.ivaVes)}</span>
             </div>
           ) : null}
+          {Number(venta.cargoPuntoVes) > 0 ? (
+            <div className="flex justify-between text-slate-500">
+              <span>Cargo por punto ({venta.cargoPuntoPct}%)</span>
+              <span>{formatearVes(venta.cargoPuntoVes)}</span>
+            </div>
+          ) : null}
           <div className="flex items-end justify-between border-t border-slate-200 pt-2">
             <span className="font-semibold uppercase tracking-wide text-slate-500">Total</span>
             <div className="text-right">
-              <p className="text-lg font-bold">{formatearVes(venta.totalVes)}</p>
-              <p className="text-[10px] text-slate-500">Ref. {formatearUsd(venta.totalUsd)}</p>
+              <p className="text-lg font-bold">
+                {formatearVes(venta.totalCobradoVes ?? venta.totalVes)}
+              </p>
+              <p className="text-[10px] text-slate-500">
+                Ref. {formatearUsd(venta.totalCobradoUsd ?? venta.totalUsd)}
+              </p>
             </div>
           </div>
           {venta.tipoPago === "efectivo" ? (

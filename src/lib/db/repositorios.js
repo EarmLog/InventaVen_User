@@ -55,13 +55,18 @@ function notificarAjustesLocales(cambios) {
 
 export async function guardarAjuste(clave, valor) {
   if (!db) return;
-  await db.ajustes.put({ clave, valor });
+  await db.ajustes.put({ clave, valor, actualizadoEn: new Date().toISOString() });
   notificarAjustesLocales({ [clave]: valor });
 }
 
 export async function guardarAjustes(objeto) {
   if (!db) return;
-  const filas = Object.entries(objeto).map(([clave, valor]) => ({ clave, valor }));
+  const actualizadoEn = new Date().toISOString();
+  const filas = Object.entries(objeto).map(([clave, valor]) => ({
+    clave,
+    valor,
+    actualizadoEn,
+  }));
   await db.ajustes.bulkPut(filas);
   notificarAjustesLocales(objeto);
 }
@@ -398,6 +403,10 @@ export async function registrarVenta({
     100,
     Math.max(0, Number(ajustesVenta?.[CLAVES_AJUSTES.COMISION_CASHEA]) || 0)
   );
+  const cargoPuntoPorcentajeConfigurado = Math.min(
+    100,
+    Math.max(0, Number(ajustesVenta?.[CLAVES_AJUSTES.CARGO_PUNTO_PCT]) || 0)
+  );
   let idClienteDeuda = clienteId || cliente?.id || null;
 
   const venta = await db.transaction(
@@ -546,6 +555,18 @@ export async function registrarVenta({
         itemsVenta.reduce((total, item) => total + item.costoTotalUsd, 0)
       );
       const gananciaUsd = redondear(baseUsd - costoTotalUsd);
+      const aplicaCargoPunto =
+        !esDeuda && (tipoValido === "tarjeta" || tipoValido === "biopago");
+      const cargoPuntoPct = aplicaCargoPunto
+        ? cargoPuntoPorcentajeConfigurado
+        : 0;
+      const cargoPuntoVes = redondear((totalVes * cargoPuntoPct) / 100);
+      const cargoPuntoUsd =
+        tasa > 0 ? redondear(cargoPuntoVes / tasa) : 0;
+      const totalCobradoVes = redondear(totalVes + cargoPuntoVes);
+      const totalCobradoUsd = redondear(totalUsd + cargoPuntoUsd);
+      const gananciaNetaUsd = redondear(gananciaUsd - cargoPuntoUsd);
+      const gananciaNetaVes = redondear(gananciaNetaUsd * tasa);
 
       const venta = {
         id: ventaId,
@@ -571,6 +592,13 @@ export async function registrarVenta({
         totalVes,
         costoTotalUsd,
         gananciaUsd,
+        cargoPuntoPct,
+        cargoPuntoUsd,
+        cargoPuntoVes,
+        totalCobradoUsd,
+        totalCobradoVes,
+        gananciaNetaUsd,
+        gananciaNetaVes,
         tasaUsd: tasa,
         montoRecibidoVes: esDeuda
           ? 0
@@ -579,7 +607,7 @@ export async function registrarVenta({
           ? 0
           : Math.max(
               0,
-              redondear((Number(montoRecibidoVes) || 0) - totalVes)
+              redondear((Number(montoRecibidoVes) || 0) - totalCobradoVes)
             ),
         esCredito: esDeuda,
         origenCredito: esDeuda ? origenValido : null,
@@ -858,6 +886,67 @@ export async function actualizarVenta(id, cambios) {
   });
 }
 
+function resumirCambioPrecio(anterior, nuevo) {
+  const diferencia = redondear(nuevo - anterior);
+  return {
+    anterior: redondear(anterior),
+    nuevo: redondear(nuevo),
+    diferencia,
+    porcentaje: anterior > 0 ? redondear((diferencia / anterior) * 100, 2) : null,
+  };
+}
+
+function construirCambioPrecios({
+  producto,
+  compraAnterior,
+  compraNueva,
+  ventaAnterior,
+  ventaNueva,
+  variantes,
+}) {
+  const cambioCompra = resumirCambioPrecio(compraAnterior, compraNueva);
+  const cambioVenta = resumirCambioPrecio(ventaAnterior, ventaNueva);
+  const cambioBase = cambioCompra.diferencia !== 0 || cambioVenta.diferencia !== 0;
+  if (!cambioBase && !variantes.length) return null;
+
+  return {
+    productoId: producto.id,
+    nombre: producto.nombre || "Producto sin nombre",
+    sku: producto.sku || "",
+    precioCompraVesAnterior: cambioCompra.anterior,
+    precioCompraVesNuevo: cambioCompra.nuevo,
+    diferenciaCompraVes: cambioCompra.diferencia,
+    porcentajeCompra: cambioCompra.porcentaje,
+    precioVentaVesAnterior: cambioVenta.anterior,
+    precioVentaVesNuevo: cambioVenta.nuevo,
+    diferenciaVentaVes: cambioVenta.diferencia,
+    porcentajeVenta: cambioVenta.porcentaje,
+    variantes,
+  };
+}
+
+async function registrarAuditoriaPrecios({
+  origen,
+  tasaAnterior,
+  tasaNueva,
+  productos,
+}) {
+  if (!productos.length) return;
+  await registrarAuditoriaSegura({
+    accion: "actualizar_precios_tasa",
+    entidad: "producto",
+    detalle: `Actualización ${origen.toLowerCase()} de precios con la tasa de Bs. ${tasaNueva.toFixed(
+      2
+    )}: ${productos.length} producto${productos.length === 1 ? "" : "s"} con cambios.`,
+    datos: {
+      origen,
+      tasaAnterior,
+      tasaNueva,
+      productos,
+    },
+  });
+}
+
 export async function actualizarPreciosPorTasa(nuevaTasa) {
   validarBaseDatos();
   const tasa = Number(nuevaTasa);
@@ -865,6 +954,10 @@ export async function actualizarPreciosPorTasa(nuevaTasa) {
     throw new Error("La tasa del dólar no es válida.");
   }
   let actualizados = 0;
+  const cambios = [];
+  const ajusteTasa = await db.ajustes.get(CLAVES_AJUSTES.TASA_ULTIMA_APLICADA);
+  const tasaAnterior = Number(ajusteTasa?.valor) || null;
+
   await db.transaction("rw", db.productos, db.ajustes, async () => {
     const productos = await db.productos.toArray();
     const ahora = new Date().toISOString();
@@ -872,39 +965,73 @@ export async function actualizarPreciosPorTasa(nuevaTasa) {
       const precioCompraUsd = Number(producto.precioCompraUsd) || 0;
       const precioVentaUsd = Number(producto.precioVentaUsd) || 0;
       if (precioCompraUsd <= 0 && precioVentaUsd <= 0) continue;
+      const compraAnterior = Number(producto.precioCompraVes) || 0;
+      const ventaAnterior = Number(producto.precioVentaVes) || 0;
+      const compraNueva = redondear(Math.max(compraAnterior, precioCompraUsd * tasa));
+      const ventaNueva = redondear(Math.max(ventaAnterior, precioVentaUsd * tasa));
+      const variantesCambiadas = [];
       const variantes = (producto.variantes || []).map((variante) => {
         const ventaUsd = Number(variante.precioVentaUsd) || 0;
         if (ventaUsd <= 0) return variante;
+        const anterior = Number(variante.precioVentaVes) || 0;
+        const nuevo = redondear(Math.max(anterior, ventaUsd * tasa));
+        if (nuevo !== anterior) {
+          const cambio = resumirCambioPrecio(anterior, nuevo);
+          variantesCambiadas.push({
+            varianteId: variante.id,
+            nombre: variante.nombre || variante.nombreVariante || "Variante",
+            precioVentaVesAnterior: cambio.anterior,
+            precioVentaVesNuevo: cambio.nuevo,
+            diferenciaVentaVes: cambio.diferencia,
+            porcentajeVenta: cambio.porcentaje,
+          });
+        }
         return {
           ...variante,
-          precioVentaVes: redondear(
-            Math.max(Number(variante.precioVentaVes) || 0, ventaUsd * tasa)
-          ),
+          precioVentaVes: nuevo,
           actualizadoEn: ahora,
         };
       });
+
+      const cambio = construirCambioPrecios({
+        producto,
+        compraAnterior,
+        compraNueva,
+        ventaAnterior,
+        ventaNueva,
+        variantes: variantesCambiadas,
+      });
+      if (cambio) {
+        cambios.push(cambio);
+        actualizados += 1;
+      }
+
       await db.productos.put({
         ...producto,
-        precioCompraVes: redondear(
-          Math.max(Number(producto.precioCompraVes) || 0, precioCompraUsd * tasa)
-        ),
-        precioVentaVes: redondear(
-          Math.max(Number(producto.precioVentaVes) || 0, precioVentaUsd * tasa)
-        ),
+        precioCompraVes: compraNueva,
+        precioVentaVes: ventaNueva,
         variantes,
         tasaUsd: tasa,
         actualizadoEn: ahora,
       });
-      actualizados += 1;
     }
     await db.ajustes.put({
       clave: CLAVES_AJUSTES.ULTIMA_ACTUALIZACION_PRECIOS,
       valor: ahora,
+      actualizadoEn: ahora,
     });
     await db.ajustes.put({
       clave: CLAVES_AJUSTES.TASA_ULTIMA_APLICADA,
       valor: tasa,
+      actualizadoEn: ahora,
     });
+  });
+
+  await registrarAuditoriaPrecios({
+    origen: "Automática",
+    tasaAnterior,
+    tasaNueva: tasa,
+    productos: cambios,
   });
   return actualizados;
 }
@@ -1025,6 +1152,7 @@ export async function registrarAuditoria({
   entidad,
   entidadId = null,
   detalle = "",
+  datos = null,
 }) {
   validarBaseDatos();
   if (!accion || !entidad) throw new Error("La auditoría requiere acción y entidad.");
@@ -1037,6 +1165,7 @@ export async function registrarAuditoria({
     entidadId,
     fecha: ahora,
     detalle: detalle || "",
+    ...(datos && typeof datos === "object" ? { datos } : {}),
   };
   await db.auditorias.add(registro);
   return registro;
@@ -1311,6 +1440,9 @@ export async function recalcularPreciosYSaldosForzados(nuevaTasa) {
     throw new Error("La tasa del dólar no es válida.");
   }
   const ahora = new Date().toISOString();
+  const ajusteTasa = await db.ajustes.get(CLAVES_AJUSTES.TASA_ULTIMA_APLICADA);
+  const tasaAnterior = Number(ajusteTasa?.valor) || null;
+  const cambios = [];
   let productos = 0;
   let deudas = 0;
 
@@ -1320,19 +1452,48 @@ export async function recalcularPreciosYSaldosForzados(nuevaTasa) {
       const precioCompraUsd = Number(producto.precioCompraUsd) || 0;
       const precioVentaUsd = Number(producto.precioVentaUsd) || 0;
       if (precioCompraUsd <= 0 && precioVentaUsd <= 0) continue;
+      const compraAnterior = Number(producto.precioCompraVes) || 0;
+      const ventaAnterior = Number(producto.precioVentaVes) || 0;
+      const compraNueva = redondear(precioCompraUsd * tasa);
+      const ventaNueva = redondear(precioVentaUsd * tasa);
+      const variantesCambiadas = [];
       const variantes = (producto.variantes || []).map((variante) => {
         const ventaUsd = Number(variante.precioVentaUsd) || 0;
         if (ventaUsd <= 0) return variante;
+        const anterior = Number(variante.precioVentaVes) || 0;
+        const nuevo = redondear(ventaUsd * tasa);
+        if (nuevo !== anterior) {
+          const cambio = resumirCambioPrecio(anterior, nuevo);
+          variantesCambiadas.push({
+            varianteId: variante.id,
+            nombre: variante.nombre || variante.nombreVariante || "Variante",
+            precioVentaVesAnterior: cambio.anterior,
+            precioVentaVesNuevo: cambio.nuevo,
+            diferenciaVentaVes: cambio.diferencia,
+            porcentajeVenta: cambio.porcentaje,
+          });
+        }
         return {
           ...variante,
-          precioVentaVes: redondear(ventaUsd * tasa),
+          precioVentaVes: nuevo,
           actualizadoEn: ahora,
         };
       });
+
+      const cambio = construirCambioPrecios({
+        producto,
+        compraAnterior,
+        compraNueva,
+        ventaAnterior,
+        ventaNueva,
+        variantes: variantesCambiadas,
+      });
+      if (cambio) cambios.push(cambio);
+
       await db.productos.put({
         ...producto,
-        precioCompraVes: redondear(precioCompraUsd * tasa),
-        precioVentaVes: redondear(precioVentaUsd * tasa),
+        precioCompraVes: compraNueva,
+        precioVentaVes: ventaNueva,
         variantes,
         tasaUsd: tasa,
         actualizadoEn: ahora,
@@ -1356,11 +1517,22 @@ export async function recalcularPreciosYSaldosForzados(nuevaTasa) {
       {
         clave: CLAVES_AJUSTES.ULTIMA_ACTUALIZACION_PRECIOS,
         valor: ahora,
+        actualizadoEn: ahora,
       },
-      { clave: CLAVES_AJUSTES.TASA_ULTIMA_APLICADA, valor: tasa },
+      {
+        clave: CLAVES_AJUSTES.TASA_ULTIMA_APLICADA,
+        valor: tasa,
+        actualizadoEn: ahora,
+      },
     ]);
   });
 
+  await registrarAuditoriaPrecios({
+    origen: "Forzada",
+    tasaAnterior,
+    tasaNueva: tasa,
+    productos: cambios,
+  });
   return { productos, deudas };
 }
 

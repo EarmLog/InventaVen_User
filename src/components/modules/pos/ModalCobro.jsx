@@ -65,6 +65,11 @@ export default function ModalCobro({
     [],
     null
   );
+  const ajusteCargoPunto = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.CARGO_PUNTO_PCT) : null),
+    [],
+    null
+  );
   const clientes = useLiveQuery(
     () => (db ? db.clientes.orderBy("nombre").toArray() : []),
     [],
@@ -75,6 +80,19 @@ export default function ModalCobro({
   const esDeuda = tipoPago === "deuda";
   const esEfectivo = tipoPago === "efectivo";
   const tasaUsada = Number(tasa) || 0;
+  const cargoPuntoPct = Math.min(
+    100,
+    Math.max(0, Number(ajusteCargoPunto?.valor) || 0)
+  );
+  const aplicaCargoPunto =
+    !esDeuda && (tipoPago === "tarjeta" || tipoPago === "biopago");
+  const cargoPuntoVes = aplicaCargoPunto
+    ? redondear((totales.totalVes * cargoPuntoPct) / 100)
+    : 0;
+  const cargoPuntoUsd =
+    tasaUsada > 0 ? redondear(cargoPuntoVes / tasaUsada) : 0;
+  const totalCobrarVes = redondear(totales.totalVes + cargoPuntoVes);
+  const totalCobrarUsd = redondear(totales.totalUsd + cargoPuntoUsd);
   const tiposDisponibles = TIPOS_PAGO.filter((tipo) =>
     tipo.valor === "deuda" ? metodoDeudaActivo : !tipo.oculto
   );
@@ -104,16 +122,16 @@ export default function ModalCobro({
 
   useEffect(() => {
     if (!abierto) return;
-    setMonto(String(redondear(totales.totalVes)));
-  }, [abierto, totales.totalVes]);
+    setMonto(String(redondear(totalCobrarVes)));
+  }, [abierto, totalCobrarVes]);
 
   const recibidoVes = useMemo(() => {
     const valor = limpiarNumero(monto, 0);
-    if (!esEfectivo) return totales.totalVes;
+    if (!esEfectivo) return totalCobrarVes;
     return moneda === "USD" ? redondear(valor * tasaUsada) : redondear(valor);
-  }, [monto, moneda, tasaUsada, esEfectivo, totales.totalVes]);
+  }, [monto, moneda, tasaUsada, esEfectivo, totalCobrarVes]);
 
-  const vueltoVes = redondear(recibidoVes - totales.totalVes);
+  const vueltoVes = redondear(recibidoVes - totalCobrarVes);
   const faltante = esEfectivo && vueltoVes < 0;
   const faltaCliente = esDeuda && !clienteNombre.trim();
   const puedeConfirmar = !procesando && !faltante && !faltaCliente;
@@ -160,7 +178,7 @@ export default function ModalCobro({
         clienteDocumento,
         notas,
         tasaUsd: tasaUsada,
-        montoRecibidoVes: esDeuda ? 0 : esEfectivo ? recibidoVes : totales.totalVes,
+        montoRecibidoVes: esDeuda ? 0 : esEfectivo ? recibidoVes : totalCobrarVes,
         aplicarIva,
         porcentajeIva,
         clienteId: esDeuda ? clienteId || null : null,
@@ -211,7 +229,7 @@ export default function ModalCobro({
               <ReceiptText className="h-4 w-4" />
             )}
             {esDeuda ? "Confirmar deuda" : "Confirmar cobro"} ·{" "}
-            {formatearVes(totales.totalVes)}
+            {formatearVes(esDeuda ? totales.totalVes : totalCobrarVes)}
           </Boton>
         </>
       }
@@ -226,13 +244,18 @@ export default function ModalCobro({
                 Total a cobrar
               </p>
               <p className="text-3xl font-bold tracking-tight text-[var(--primario-fuerte)]">
-                {formatearVes(totales.totalVes)}
+                {formatearVes(esDeuda ? totales.totalVes : totalCobrarVes)}
               </p>
             </div>
             <p className="text-sm font-semibold text-[var(--primario-fuerte)]">
-              {formatearUsd(totales.totalUsd)}
+              {formatearUsd(esDeuda ? totales.totalUsd : totalCobrarUsd)}
             </p>
           </div>
+          {cargoPuntoVes > 0 ? (
+            <p className="mt-1 text-[10px] font-semibold text-[var(--primario-fuerte)]/80">
+              Incluye {formatearVes(cargoPuntoVes)} de cargo por punto ({cargoPuntoPct}%).
+            </p>
+          ) : null}
           {totales.descuentoVes > 0 ? (
             <p className="mt-1 text-[10px] text-[var(--primario-fuerte)]/80">
               Incluye {formatearVes(totales.descuentoVes)} de descuento por ofertas.
@@ -321,8 +344,8 @@ export default function ModalCobro({
                   setMonto(
                     String(
                       moneda === "USD"
-                        ? redondear(totales.totalUsd)
-                        : redondear(totales.totalVes)
+                        ? redondear(totalCobrarUsd)
+                        : redondear(totalCobrarVes)
                     )
                   )
                 }
@@ -352,9 +375,12 @@ export default function ModalCobro({
           </Alerta>
         ) : (
           <Alerta tipo="info">
-            Confirma el cobro por {formatearVes(totales.totalVes)} mediante{" "}
+            Confirma el cobro por {formatearVes(totalCobrarVes)} mediante{" "}
             {TIPOS_PAGO.find((tipo) => tipo.valor === tipoPago)?.etiqueta}. El stock se
             descontará al confirmar.
+            {cargoPuntoVes > 0
+              ? ` El cargo por punto (${cargoPuntoPct}%) se registra como gasto del negocio.`
+              : ""}
           </Alerta>
         )}
 

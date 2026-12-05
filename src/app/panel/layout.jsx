@@ -14,11 +14,9 @@ import IndicadorConexion from "@/components/ui/IndicadorConexion";
 import ProveedorDiagnostico from "@/components/proveedores/ProveedorDiagnostico";
 import { asegurarDatosIniciales, configurarBaseDatosUsuario } from "@/lib/db/baseDatos";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
-import {
-  descargarRespaldoNube,
-  listarRespaldosNube,
-} from "@/lib/db/respaldoNube";
-import { restaurarRespaldo } from "@/lib/db/respaldo";
+import { contarDatosNegocio } from "@/lib/db/fusionDatos";
+import { leerDatosLocales } from "@/lib/db/respaldo";
+import { sincronizarConSupabase } from "@/lib/db/sincronizacion";
 import {
   actualizarPreciosPorTasa,
   actualizarSaldosDeudoresPorTasa,
@@ -52,8 +50,10 @@ function ContenidoPanel({ children }) {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [autoPrecios, setAutoPrecios] = useState(false);
   const [ultimaTasaAplicada, setUltimaTasaAplicada] = useState(null);
+  const [baseLista, setBaseLista] = useState(false);
   const copiasHabilitadasRef = useRef(false);
   const autoRestaurado = useRef(false);
+  const usuarioBaseRef = useRef(null);
 
   useEffect(() => {
     if (sesion === null) router.replace("/login");
@@ -68,40 +68,47 @@ function ContenidoPanel({ children }) {
     let manejarVisibilidad = null;
     const userId = sesion.user?.id || "public";
 
+    if (usuarioBaseRef.current !== userId) {
+      usuarioBaseRef.current = userId;
+      setBaseLista(false);
+    }
+
     (async () => {
       await configurarBaseDatosUsuario(userId);
       if (!activo) return;
       await asegurarDatosIniciales().catch(() => null);
+      if (!activo) return;
+      setBaseLista(true);
 
       if (!autoRestaurado.current) {
         autoRestaurado.current = true;
         try {
           const ajustes = await obtenerAjustes();
           if (!ajustes[CLAVES_AJUSTES.INICIO_CONFIGURADO]) {
-            const copias = await listarRespaldosNube().catch(() => []);
-            const ultima = copias[0];
-            if (ultima) {
-              const blob = await descargarRespaldoNube(ultima.nombre);
-              await restaurarRespaldo(blob, { reemplazar: true });
-              const datosRestaurados = {
-                [CLAVES_AJUSTES.INICIO_CONFIGURADO]: true,
-                [CLAVES_AJUSTES.COPIA_NUBE_ACTIVA]: true,
-                [CLAVES_AJUSTES.COPIA_NUBE_ULTIMA]: ultima.nombre,
-                [CLAVES_AJUSTES.COPIA_NUBE_ULTIMA_FECHA]: new Date().toISOString(),
-                [CLAVES_AJUSTES.COPIA_NUBE_ULTIMO_ERROR]: "",
-              };
-              restauradoAhora = true;
-              await guardarAjustes(datosRestaurados);
-              await solicitarConfiguracion("PATCH", datosRestaurados).catch(() => null);
-              await recargar();
-              window.dispatchEvent(new Event("inventaven-ajustes"));
-              toast.success("Restauramos tus datos desde la última copia en la nube.");
+            const datosLocales = await leerDatosLocales().catch(() => null);
+            const localVacio =
+              !datosLocales || contarDatosNegocio(datosLocales) === 0;
+            if (localVacio) {
+              const resultado = await sincronizarConSupabase().catch(() => null);
+              if (resultado && !resultado.sinDatos) {
+                const datosRestaurados = {
+                  [CLAVES_AJUSTES.INICIO_CONFIGURADO]: true,
+                  [CLAVES_AJUSTES.COPIA_NUBE_ACTIVA]: true,
+                  [CLAVES_AJUSTES.COPIA_NUBE_ULTIMO_ERROR]: "",
+                };
+                restauradoAhora = true;
+                await guardarAjustes(datosRestaurados);
+                await solicitarConfiguracion("PATCH", datosRestaurados).catch(() => null);
+                await recargar();
+                window.dispatchEvent(new Event("inventaven-ajustes"));
+                toast.success("Importamos tus datos desde la copia más reciente de Supabase.");
+              }
             }
           }
         } catch {
           await guardarAjustes({
             [CLAVES_AJUSTES.COPIA_NUBE_ULTIMO_ERROR]:
-              "No se pudo restaurar la copia en la nube.",
+              "No se pudo importar la copia en la nube.",
           }).catch(() => null);
         }
       }
@@ -168,7 +175,7 @@ function ContenidoPanel({ children }) {
       activo = false;
       window.removeEventListener("inventaven-ajustes", alCambiar);
     };
-  }, []);
+  }, [baseLista, listo]);
 
   useEffect(() => {
     if (!autoPrecios || !tasa || !sesion) return;
@@ -207,6 +214,7 @@ function ContenidoPanel({ children }) {
   if (sesion === undefined) return <PantallaCargando />;
   if (sesion === null) return <PantallaCargando texto="Redirigiendo al inicio de sesión..." />;
   if (!perfil && cargandoPerfil) return <PantallaCargando texto="Cargando tu licencia..." />;
+  if (!baseLista) return <PantallaCargando texto="Preparando la base de datos local..." />;
 
   const perfilSeguro =
     perfil || {

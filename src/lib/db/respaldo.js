@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import JSZip from "jszip";
-import { db } from "./baseDatos";
+import { asegurarDatosIniciales, db } from "./baseDatos";
 import {
   CLAVES_AJUSTES,
   SECUENCIAS,
@@ -147,7 +147,7 @@ function filasGenericas(registros, campos = []) {
   });
 }
 
-export async function generarRespaldoZip() {
+export async function leerDatosLocales() {
   if (!db) throw new Error("La base de datos no está disponible.");
   const [
     productos,
@@ -165,6 +165,9 @@ export async function generarRespaldoZip() {
     deudas,
     abonos,
     imagenesProducto,
+    operadoresRecarga,
+    montosRecarga,
+    recargas,
   ] = await Promise.all([
     db.productos.toArray(),
     db.ventas.toArray(),
@@ -181,16 +184,76 @@ export async function generarRespaldoZip() {
     db.deudas.toArray(),
     db.abonos.toArray(),
     db.imagenesProducto.toArray(),
+    db.operadoresRecarga.toArray(),
+    db.montosRecarga.toArray(),
+    db.recargas.toArray(),
   ]);
   const ajustes = ajustesFilas.reduce((acumulado, fila) => {
     acumulado[fila.clave] = fila.valor;
     return acumulado;
   }, {});
+  const ajustesMeta = ajustesFilas.reduce((acumulado, fila) => {
+    if (fila.actualizadoEn) acumulado[fila.clave] = fila.actualizadoEn;
+    return acumulado;
+  }, {});
 
-  const datos = {
+  return {
     app: NOMBRE_APP,
-    version: 2,
+    version: 3,
     exportadoEn: new Date().toISOString(),
+    productos,
+    ventas,
+    ajustes,
+    ajustesMeta,
+    secuencias,
+    movimientos,
+    facturasFiscales,
+    auditorias,
+    operacionesEspeciales,
+    proveedores,
+    compras,
+    cajas,
+    clientes,
+    deudas,
+    abonos,
+    imagenesProducto,
+    operadoresRecarga,
+    montosRecarga,
+    recargas,
+  };
+}
+
+export async function generarRespaldoZip(datosEntrada = null) {
+  if (!db && !datosEntrada) throw new Error("La base de datos no está disponible.");
+  const datos = datosEntrada
+    ? {
+        app: NOMBRE_APP,
+        version: 3,
+        exportadoEn: datosEntrada.exportadoEn || new Date().toISOString(),
+        sincronizadoEn: datosEntrada.sincronizadoEn || null,
+        productos: datosEntrada.productos || [],
+        ventas: datosEntrada.ventas || [],
+        ajustes: datosEntrada.ajustes || {},
+        ajustesMeta: datosEntrada.ajustesMeta || {},
+        secuencias: datosEntrada.secuencias || [],
+        movimientos: datosEntrada.movimientos || [],
+        facturasFiscales: datosEntrada.facturasFiscales || [],
+        auditorias: datosEntrada.auditorias || [],
+        operacionesEspeciales: datosEntrada.operacionesEspeciales || [],
+        proveedores: datosEntrada.proveedores || [],
+        compras: datosEntrada.compras || [],
+        cajas: datosEntrada.cajas || [],
+        clientes: datosEntrada.clientes || [],
+        deudas: datosEntrada.deudas || [],
+        abonos: datosEntrada.abonos || [],
+        imagenesProducto: datosEntrada.imagenesProducto || [],
+        operadoresRecarga: datosEntrada.operadoresRecarga || [],
+        montosRecarga: datosEntrada.montosRecarga || [],
+        recargas: datosEntrada.recargas || [],
+      }
+    : await leerDatosLocales();
+
+  const {
     productos,
     ventas,
     ajustes,
@@ -206,7 +269,10 @@ export async function generarRespaldoZip() {
     deudas,
     abonos,
     imagenesProducto,
-  };
+    operadoresRecarga,
+    montosRecarga,
+    recargas,
+  } = datos;
 
   const libros = {
     Inventario: libroConHojas({
@@ -417,6 +483,48 @@ export async function generarRespaldoZip() {
         ["ID", "Producto ID", "Formato", "Ancho", "Alto", "Datos JSON"]
       ),
     }),
+    Recargas: libroConHojas({
+      Recargas: crearHoja(
+        filasGenericas(recargas, [
+          { clave: "codigo", etiqueta: "Código" },
+          { clave: "fecha", etiqueta: "Fecha" },
+          { clave: "operadorNombre", etiqueta: "Operador" },
+          { clave: "telefono", etiqueta: "Teléfono" },
+          { clave: "montoBase", etiqueta: "Monto base" },
+          { clave: "comisionMonto", etiqueta: "Comisión" },
+          { clave: "cargoPuntoMonto", etiqueta: "Cargo por punto" },
+          { clave: "totalCobrado", etiqueta: "Total cobrado" },
+          { clave: "ganancia", etiqueta: "Ganancia" },
+          { clave: "estado", etiqueta: "Estado" },
+        ]),
+        [
+          "Código",
+          "Fecha",
+          "Operador",
+          "Teléfono",
+          "Monto base",
+          "Comisión",
+          "Cargo por punto",
+          "Total cobrado",
+          "Ganancia",
+          "Estado",
+          "Datos JSON",
+        ]
+      ),
+      Operadores: crearHoja(operadoresRecarga, [
+        "id",
+        "nombre",
+        "activo",
+        "orden",
+      ]),
+      Montos: crearHoja(montosRecarga, [
+        "id",
+        "operadorId",
+        "monto",
+        "activo",
+        "orden",
+      ]),
+    }),
     Fiscal: libroConHojas({
       Facturas: crearHoja(
         filasGenericas(facturasFiscales, [
@@ -491,6 +599,7 @@ export async function generarRespaldoZip() {
       "- Configuracion.xlsx: ajustes, correlativos y movimientos.",
       "- Proveedores.xlsx, Compras.xlsx y Cajas.xlsx.",
       "- Deudores.xlsx: clientes, deudas, abonos y fotos de productos.",
+      "- Recargas.xlsx: recargas, operadores y montos configurados.",
       "- Fiscal.xlsx: facturas fiscales.",
       "- Auditoria.xlsx: auditorías y operaciones especiales.",
       "",
@@ -522,16 +631,28 @@ function leerHoja(libro, nombre) {
   return XLSX.utils.sheet_to_json(hoja, { defval: "" });
 }
 
-async function cargarDatosDesdeZip(zip) {
+export async function cargarDatosDesdeZip(archivoZip) {
+  const zip =
+    archivoZip && typeof archivoZip.file === "function"
+      ? archivoZip
+      : await JSZip.loadAsync(await archivoZip.arrayBuffer());
   const entradaJson = zip.file("respaldo.json");
   if (entradaJson) {
     const contenido = await entradaJson.async("string");
     const datos = JSON.parse(contenido);
     const arreglo = (valor) => (Array.isArray(valor) ? valor : []);
     return {
+      app: datos.app || NOMBRE_APP,
+      version: Number(datos.version) || 2,
+      exportadoEn: datos.exportadoEn || null,
+      sincronizadoEn: datos.sincronizadoEn || null,
       productos: arreglo(datos.productos),
       ventas: arreglo(datos.ventas),
       ajustes: datos.ajustes && typeof datos.ajustes === "object" ? datos.ajustes : {},
+      ajustesMeta:
+        datos.ajustesMeta && typeof datos.ajustesMeta === "object"
+          ? datos.ajustesMeta
+          : {},
       secuencias: arreglo(datos.secuencias),
       movimientos: arreglo(datos.movimientos),
       facturasFiscales: arreglo(datos.facturasFiscales),
@@ -544,6 +665,9 @@ async function cargarDatosDesdeZip(zip) {
       deudas: arreglo(datos.deudas),
       abonos: arreglo(datos.abonos),
       imagenesProducto: arreglo(datos.imagenesProducto),
+      operadoresRecarga: arreglo(datos.operadoresRecarga),
+      montosRecarga: arreglo(datos.montosRecarga),
+      recargas: arreglo(datos.recargas),
     };
   }
 
@@ -579,9 +703,14 @@ async function cargarDatosDesdeZip(zip) {
     })
     .filter(Boolean);
   return {
+    app: NOMBRE_APP,
+    version: 1,
+    exportadoEn: null,
+    sincronizadoEn: null,
     productos,
     ventas,
     ajustes: {},
+    ajustesMeta: {},
     secuencias: [],
     movimientos: [],
     facturasFiscales: [],
@@ -594,10 +723,13 @@ async function cargarDatosDesdeZip(zip) {
     deudas: [],
     abonos: [],
     imagenesProducto: [],
+    operadoresRecarga: [],
+    montosRecarga: [],
+    recargas: [],
   };
 }
 
-function maximaSecuenciaDesdeDatos(productos, ventas, nombre, deudas = []) {
+export function maximaSecuenciaDesdeDatos(productos, ventas, nombre, deudas = [], recargas = []) {
   if (nombre === SECUENCIAS.PRODUCTOS) {
     return productos.reduce((maximo, producto) => {
       const coincidencia = String(producto.sku || "").match(/-(\d{3,})(?:-|$)/);
@@ -613,6 +745,12 @@ function maximaSecuenciaDesdeDatos(productos, ventas, nombre, deudas = []) {
   if (nombre === SECUENCIAS.DEUDAS) {
     return deudas.reduce((maximo, deuda) => {
       const coincidencia = String(deuda.codigo || "").match(/(\d+)$/);
+      return Math.max(maximo, coincidencia ? Number(coincidencia[1]) : 0);
+    }, 0);
+  }
+  if (nombre === SECUENCIAS.RECARGAS) {
+    return recargas.reduce((maximo, recarga) => {
+      const coincidencia = String(recarga.codigo || "").match(/(\d+)$/);
       return Math.max(maximo, coincidencia ? Number(coincidencia[1]) : 0);
     }, 0);
   }
@@ -642,6 +780,9 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
     datos.deudas,
     datos.abonos,
     datos.imagenesProducto,
+    datos.operadoresRecarga,
+    datos.montosRecarga,
+    datos.recargas,
   ].reduce((total, lista) => total + lista.length, 0);
 
   if (totalRegistros === 0 && Object.keys(datos.ajustes || {}).length === 0) {
@@ -667,6 +808,9 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
     db.deudas,
     db.abonos,
     db.imagenesProducto,
+    db.operadoresRecarga,
+    db.montosRecarga,
+    db.recargas,
     async () => {
       if (reemplazar) {
         await Promise.all([
@@ -685,6 +829,9 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
           db.deudas.clear(),
           db.abonos.clear(),
           db.imagenesProducto.clear(),
+          db.operadoresRecarga.clear(),
+          db.montosRecarga.clear(),
+          db.recargas.clear(),
         ]);
       }
 
@@ -704,9 +851,19 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
       if (datos.clientes.length) await db.clientes.bulkPut(datos.clientes);
       if (datos.deudas.length) await db.deudas.bulkPut(datos.deudas);
       if (datos.abonos.length) await db.abonos.bulkPut(datos.abonos);
+      if (datos.operadoresRecarga.length) {
+        await db.operadoresRecarga.bulkPut(datos.operadoresRecarga);
+      }
+      if (datos.montosRecarga.length) {
+        await db.montosRecarga.bulkPut(datos.montosRecarga);
+      }
+      if (datos.recargas.length) await db.recargas.bulkPut(datos.recargas);
       const ajustes = Object.entries(datos.ajustes || {}).map(([clave, valor]) => ({
         clave,
         valor,
+        ...(datos.ajustesMeta?.[clave]
+          ? { actualizadoEn: datos.ajustesMeta[clave] }
+          : {}),
       }));
       if (ajustes.length) await db.ajustes.bulkPut(ajustes);
 
@@ -718,7 +875,8 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
           datos.productos,
           datos.ventas,
           nombre,
-          datos.deudas
+          datos.deudas,
+          datos.recargas
         );
         const guardada = Number(secuenciasGuardadas.get(nombre) || 0);
         await db.secuencias.put({
@@ -734,6 +892,10 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
     }
   );
 
+  if (!datos.operadoresRecarga.length) {
+    await asegurarDatosIniciales();
+  }
+
   return {
     productos: datos.productos.length,
     ventas: datos.ventas.length,
@@ -748,6 +910,9 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
     deudas: datos.deudas.length,
     abonos: datos.abonos.length,
     imagenesProducto: datos.imagenesProducto.length,
+    operadoresRecarga: datos.operadoresRecarga.length,
+    montosRecarga: datos.montosRecarga.length,
+    recargas: datos.recargas.length,
   };
 }
 

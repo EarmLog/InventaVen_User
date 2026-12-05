@@ -74,8 +74,13 @@ export function construirComprobanteFiscal(venta, tipo = "venta") {
     ivaVes: redondear(esExencion ? 0 : ivaVes),
     igtfUsd: redondear(igtf.aplicar ? igtf.igtfUsd : 0),
     igtfVes: redondear(igtf.aplicar ? igtf.igtfVes : 0),
+    cargoPuntoPct: Number(venta?.cargoPuntoPct) || 0,
+    cargoPuntoUsd: redondear(Number(venta?.cargoPuntoUsd) || 0),
+    cargoPuntoVes: redondear(Number(venta?.cargoPuntoVes) || 0),
     totalUsd: redondear(totalFinalUsd),
     totalVes: redondear(totalFinalVes),
+    totalCobradoUsd: redondear(Number(venta?.totalCobradoUsd) || totalFinalUsd),
+    totalCobradoVes: redondear(Number(venta?.totalCobradoVes) || totalFinalVes),
     retencionesUsd,
     retencionesVes,
     totalRetenidoUsd: redondear(retencionesUsd),
@@ -105,6 +110,12 @@ export function resumirFacturacion(ventas = []) {
   const retencionesVes = redondear(
     completadas.reduce((t, v) => t + Number(v.retencionesVes) || 0, 0)
   );
+  const cargoPuntoUsd = redondear(
+    completadas.reduce((t, v) => t + Number(v.cargoPuntoUsd) || 0, 0)
+  );
+  const cargoPuntoVes = redondear(
+    completadas.reduce((t, v) => t + Number(v.cargoPuntoVes) || 0, 0)
+  );
 
   return {
     totalComprobantes: completadas.length,
@@ -120,6 +131,8 @@ export function resumirFacturacion(ventas = []) {
     retencionesVes,
     totalRetenidoUsd: retencionesUsd,
     totalRetenidoVes: retencionesVes,
+    cargoPuntoUsd,
+    cargoPuntoVes,
     tipoIva: PORCENTAJE_IVA,
     tipoIgtf: PORCENTAJE_IGTF,
   };
@@ -188,6 +201,8 @@ export function resumirComprobantesFiscales(facturas = []) {
     retencionesVes: suma("retencionesVes"),
     totalRetenidoUsd: suma("retencionesUsd"),
     totalRetenidoVes: suma("retencionesVes"),
+    cargoPuntoUsd: suma("cargoPuntoUsd"),
+    cargoPuntoVes: suma("cargoPuntoVes"),
     tipoIva: PORCENTAJE_IVA,
     tipoIgtf: PORCENTAJE_IGTF,
   };

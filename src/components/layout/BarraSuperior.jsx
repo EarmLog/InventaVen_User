@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
+import EstadoDatos from "@/components/layout/EstadoDatos";
 import { formatearFechaHora, formatearVes } from "@/lib/utilidades/formato";
 
 const TITULOS = {
@@ -119,6 +120,8 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
             className={["h-3 w-3 text-[var(--texto-tenue)]", cargandoTasa ? "animate-spin" : ""].join(" ")}
           />
         </button>
+
+        <EstadoDatos />
 
         <div
           className={[

@@ -10,6 +10,7 @@ import {
 import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 
 const BLOQUEO_COPIA = "inventaven-copia-nube-en-curso";
+const BLOQUEO_SINCRO = "inventaven-sincronizacion-en-curso";
 const DURACION_BLOQUEO_MS = 15 * 60 * 1000;
 
 function eventoCopia() {
@@ -18,10 +19,10 @@ function eventoCopia() {
   }
 }
 
-function bloqueoActivo() {
+function bloqueoActivo(clave = BLOQUEO_COPIA) {
   if (typeof window === "undefined") return false;
   try {
-    const valor = Number(window.localStorage.getItem(BLOQUEO_COPIA) || 0);
+    const valor = Number(window.localStorage.getItem(clave) || 0);
     return valor > 0 && Date.now() - valor < DURACION_BLOQUEO_MS;
   } catch {
     return false;
@@ -62,6 +63,7 @@ async function hayDatosParaRespaldar() {
     db.deudas.count(),
     db.abonos.count(),
     db.imagenesProducto.count(),
+    db.recargas.count(),
   ]);
   return conteos.some((cantidad) => cantidad > 0);
 }
@@ -90,6 +92,9 @@ export async function ejecutarCopiaAutomatica({ forzar = false } = {}) {
 
   if (bloqueoActivo()) {
     return { ejecutada: false, motivo: "Hay una copia en curso." };
+  }
+  if (bloqueoActivo(BLOQUEO_SINCRO)) {
+    return { ejecutada: false, motivo: "Hay una sincronización en curso." };
   }
 
   if (!(await hayDatosParaRespaldar())) {
