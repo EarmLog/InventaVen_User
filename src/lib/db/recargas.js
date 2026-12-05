@@ -100,7 +100,7 @@ export async function registrarRecarga({
     : "efectivo";
   const ajustes = await obtenerAjustes();
   const comision = comisionPct === undefined || comisionPct === ""
-    ? Math.min(100, Math.max(0, Number(ajustes?.[CLAVES_AJUSTES.COMISION_RECARGAS_PCT]) || 0))
+    ? Math.min(100, Math.max(0, Number(ajustes?.[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 20)))
     : Math.min(100, Math.max(0, limpiarNumero(comisionPct, 0)));
   const cargoPunto = Math.min(
     100,

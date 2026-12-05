@@ -58,7 +58,7 @@ export default function ConfiguracionRecargas() {
   }, [montos]);
 
   useEffect(() => {
-    setComision(String(Number(ajustes[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 0)));
+    setComision(String(Number(ajustes[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 20)));
     setCargoPunto(String(Number(ajustes[CLAVES_AJUSTES.CARGO_PUNTO_PCT] ?? 0)));
   }, [ajustes]);
 

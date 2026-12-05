@@ -32,7 +32,7 @@ export function calcularTotalesRecarga({
   const cargoPuntoMonto = esMetodoConCargoPunto(metodoPago)
     ? redondear((base * cargoPunto) / 100)
     : 0;
-  const totalCobrado = redondear(base + cargoPuntoMonto);
+  const totalCobrado = redondear(base + comisionMonto + cargoPuntoMonto);
 
   return {
     montoBase: base,

@@ -237,7 +237,7 @@ export async function asegurarDatosIniciales() {
     { clave: CLAVES_AJUSTES.METODO_DEUDA_ACTIVO, valor: false },
     { clave: CLAVES_AJUSTES.ACTUALIZAR_SALDOS_DEUDOR_DOLAR, valor: false },
     { clave: CLAVES_AJUSTES.COMISION_CASHEA, valor: 0 },
-    { clave: CLAVES_AJUSTES.COMISION_RECARGAS_PCT, valor: 0 },
+    { clave: CLAVES_AJUSTES.COMISION_RECARGAS_PCT, valor: 20 },
     { clave: CLAVES_AJUSTES.CARGO_PUNTO_PCT, valor: 0 },
     { clave: CLAVES_AJUSTES.TIENDA_ACTIVA, valor: false },
     { clave: CLAVES_AJUSTES.TIENDA_PUBLICADA_EN, valor: null },

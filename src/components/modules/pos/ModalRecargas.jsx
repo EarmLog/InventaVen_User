@@ -103,7 +103,7 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
   );
   const comisionGuardada = Math.min(
     100,
-    Math.max(0, Number(ajusteComision?.valor) || 0)
+    Math.max(0, Number(ajusteComision?.valor ?? 20))
   );
   const cargoPuntoPct = Math.min(
     100,
