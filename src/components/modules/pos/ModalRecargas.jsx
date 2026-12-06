@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
+  Banknote,
   CheckCircle2,
-  CircleDollarSign,
+  CreditCard,
   FileSpreadsheet,
   FileText,
+  Fingerprint,
   History,
   Smartphone,
   Wallet,
@@ -45,6 +47,12 @@ import {
 import { exportarExcelReporte, exportarPdfReporte } from "@/lib/utilidades/exportar";
 
 const hoy = () => new Date().toISOString().slice(0, 10);
+const ICONOS_PAGO = {
+  efectivo: Banknote,
+  tarjeta: CreditCard,
+  biopago: Fingerprint,
+  pagomovil: Smartphone,
+};
 
 function inicioDeMes() {
   const fecha = new Date();
@@ -411,16 +419,28 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
                 />
               </Campo>
               <Campo etiqueta="Método de pago">
-                <Selector
-                  value={metodoPago}
-                  onChange={(evento) => setMetodoPago(evento.target.value)}
-                >
-                  {METODOS_PAGO_RECARGA.map((metodo) => (
-                    <option key={metodo.valor} value={metodo.valor}>
-                      {metodo.etiqueta}
-                    </option>
-                  ))}
-                </Selector>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {METODOS_PAGO_RECARGA.map((metodo) => {
+                    const Icono = ICONOS_PAGO[metodo.valor] || Banknote;
+                    const activo = metodoPago === metodo.valor;
+                    return (
+                      <button
+                        key={metodo.valor}
+                        type="button"
+                        onClick={() => setMetodoPago(metodo.valor)}
+                        className={[
+                          "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition",
+                          activo
+                            ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
+                            : "border-[var(--borde)] bg-[var(--superficie)] text-[var(--texto-suave)] hover:bg-[var(--superficie-2)]",
+                        ].join(" ")}
+                      >
+                        <Icono className="h-5 w-5" />
+                        {metodo.etiqueta}
+                      </button>
+                    );
+                  })}
+                </div>
               </Campo>
               <div className="flex items-end">
                 <p className="text-[11px] text-[var(--texto-suave)]">
