@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Camera, CheckCircle2, FileSearch, ImagePlus, TriangleAlert } from "lucide-react";
+import { Camera, CheckCircle2, FileSearch, ImagePlus, QrCode, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
+import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
 import { analizarTextoTicket } from "@/lib/utilidades/ticket";
 
 export default function ModalEscaneoTicket({
@@ -18,6 +19,7 @@ export default function ModalEscaneoTicket({
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState([]);
   const [analizado, setAnalizado] = useState(false);
+  const [modalQr, setModalQr] = useState(false);
 
   useEffect(() => {
     if (!abierto) return;
@@ -25,6 +27,7 @@ export default function ModalEscaneoTicket({
     setTexto("");
     setResultados([]);
     setAnalizado(false);
+    setModalQr(false);
   }, [abierto]);
 
   const seleccionados = useMemo(
@@ -37,6 +40,14 @@ export default function ModalEscaneoTicket({
     if (!archivo) return;
     const url = URL.createObjectURL(archivo);
     setImagen({ archivo, url });
+  }
+
+  function agregarTextoEscaneado(codigo) {
+    const limpio = String(codigo || "").trim();
+    if (!limpio) return;
+    setTexto((prev) => (prev ? `${prev}\n${limpio}` : limpio));
+    setAnalizado(false);
+    toast.success("Texto recibido desde el teléfono.");
   }
 
   function analizar() {
@@ -123,12 +134,17 @@ export default function ModalEscaneoTicket({
                 className="w-full rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-sm outline-none focus:border-[var(--primario)]"
               />
             </label>
-            <div className="flex justify-end">
+            <div className="flex flex-wrap justify-end gap-2">
+              <Boton variante="secundario" onClick={() => setModalQr(true)}>
+                <QrCode className="h-4 w-4" />
+                Usar teléfono
+              </Boton>
               <Boton variante="secundario" onClick={analizar}>
                 <FileSearch className="h-4 w-4" />
                 Analizar texto
               </Boton>
             </div>
+            <p className="text-[11px] text-[var(--texto-suave)]">Puedes usar la cámara de esta PC cargando la foto o conectar tu teléfono con QR para escanear.</p>
           </div>
         </div>
 
@@ -199,6 +215,13 @@ export default function ModalEscaneoTicket({
           </Boton>
         </div>
       </div>
+      <ModalEmparejamientoQR
+        abierto={modalQr}
+        onCerrar={() => setModalQr(false)}
+        onScan={agregarTextoEscaneado}
+        cerrarAlEscanear={false}
+        modo="ticket"
+      />
     </Modal>
   );
 }

@@ -11,7 +11,8 @@ import { registrarEventoDiagnostico } from "@/lib/diagnostico/registro";
 function ContenidoEscanerMovil() {
   const searchParams = useSearchParams();
   const canalId = searchParams.get("canal");
-  const modo = searchParams.get("modo") === "pos" ? "pos" : "inventario";
+  const modoParam = searchParams.get("modo");
+  const modo = modoParam === "pos" ? "pos" : modoParam === "ticket" ? "ticket" : "inventario";
   const [estado, setEstado] = useState("conectando");
   const [ultimoCodigo, setUltimoCodigo] = useState("");
   const [aviso, setAviso] = useState("");
@@ -142,7 +143,7 @@ function ContenidoEscanerMovil() {
         </div>
         <div className="flex items-center gap-2 rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold">
           <QrCode className="h-3.5 w-3.5 text-emerald-400" />
-          {modo === "pos" ? "MODO: PUNTO DE VENTA" : "MODO: REGISTRO DE INVENTARIO"}
+          {modo === "pos" ? "MODO: PUNTO DE VENTA" : modo === "ticket" ? "MODO: TICKET FÍSICO" : "MODO: REGISTRO DE INVENTARIO"}
         </div>
       </header>
 
@@ -175,7 +176,9 @@ function ContenidoEscanerMovil() {
         <p className="text-center text-xs text-slate-400">
           {modo === "pos"
             ? "Apunta al código de barras. Los escaneos se envían a tu punto de venta y se agregan al carrito automáticamente."
-            : "Apunta al código de barras del producto. Se enviará automáticamente a tu caja registradora en la computadora."}
+            : modo === "ticket"
+              ? "Apunta al ticket o código. Lo detectado se enviará a la PC para que lo revises y confirmes antes de agregarlo."
+              : "Apunta al código de barras del producto. Se enviará automáticamente a tu caja registradora en la computadora."}
         </p>
       </main>
     </div>

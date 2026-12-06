@@ -24,7 +24,6 @@ import { db } from "@/lib/db/baseDatos";
 import { useSesion } from "@/context/SesionContext";
 import {
   anularRecarga,
-  guardarComisionRecargasPct,
   listarOperadoresRecarga,
   registrarRecarga,
 } from "@/lib/db/recargas";
@@ -62,13 +61,13 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
   const [metodoPago, setMetodoPago] = useState("efectivo");
   const [referencia, setReferencia] = useState("");
   const [notas, setNotas] = useState("");
-  const [comision, setComision] = useState("0");
   const [error, setError] = useState("");
   const [procesando, setProcesando] = useState(false);
   const [desde, setDesde] = useState(inicioDeMes());
   const [hasta, setHasta] = useState(hoy());
   const [anulandoId, setAnulandoId] = useState("");
   const [motivoAnulacion, setMotivoAnulacion] = useState("");
+  const [mostrarDetalles, setMostrarDetalles] = useState(false);
 
   const operadores =
     useLiveQuery(() => listarOperadoresRecarga(), [], []) || [];
@@ -92,7 +91,7 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     () => operadores.filter((operador) => operador.activo !== false),
     [operadores]
   );
-  const comisionGuardada = Math.min(
+  const comisionPct = Math.min(
     100,
     Math.max(0, Number(ajusteComision?.valor ?? 20))
   );
@@ -104,11 +103,11 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     () =>
       calcularTotalesRecarga({
         montoBase: monto,
-        comisionPct: comision,
+        comisionPct,
         cargoPuntoPct,
         metodoPago,
       }),
-    [monto, comision, cargoPuntoPct, metodoPago]
+    [monto, comisionPct, cargoPuntoPct, metodoPago]
   );
 
   const recargasFiltradas = useMemo(() => {
@@ -134,12 +133,8 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     setMetodoPago("efectivo");
     setAnulandoId("");
     setMotivoAnulacion("");
+    setMostrarDetalles(false);
   }, [abierto]);
-
-  useEffect(() => {
-    if (!abierto) return;
-    setComision(String(comisionGuardada));
-  }, [abierto, comisionGuardada]);
 
   useEffect(() => {
     if (!abierto) return;
@@ -152,15 +147,6 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     }
   }, [abierto, operadoresActivos, operadorId]);
 
-
-  async function guardarComision() {
-    try {
-      const valor = await guardarComisionRecargasPct(comision);
-      setComision(String(valor));
-    } catch (err) {
-      setError(err.message || "No se pudo guardar la comisión.");
-    }
-  }
 
   async function venderRecarga() {
     setError("");
@@ -181,7 +167,7 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
         metodoPago,
         referencia,
         notas,
-        comisionPct: comision,
+        comisionPct,
         tasaUsd: tasa,
         usuarioId: sesion?.user?.id || null,
         usuarioNombre: perfil?.nombre || sesion?.user?.email || "",
@@ -424,20 +410,6 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
                   placeholder="0.00"
                 />
               </Campo>
-              <Campo
-                etiqueta="Comisión (%)"
-                ayuda="Se guarda como último valor utilizado."
-              >
-                <Entrada
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  value={comision}
-                  onChange={(evento) => setComision(evento.target.value)}
-                  onBlur={guardarComision}
-                />
-              </Campo>
               <Campo etiqueta="Método de pago">
                 <Selector
                   value={metodoPago}
@@ -450,32 +422,43 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
                   ))}
                 </Selector>
               </Campo>
-              <Campo etiqueta="Teléfono (opcional)">
-                <Entrada
-                  value={telefono}
-                  onChange={(evento) => setTelefono(evento.target.value)}
-                  placeholder="0414-1234567"
-                  maxLength={30}
-                />
-              </Campo>
-              <Campo etiqueta="Referencia (opcional)">
-                <Entrada
-                  value={referencia}
-                  onChange={(evento) => setReferencia(evento.target.value)}
-                  placeholder="Nro. de referencia"
-                  maxLength={80}
-                />
-              </Campo>
-              <Campo etiqueta="Notas (opcional)" className="sm:col-span-2">
-                <textarea
-                  className="campo min-h-16 resize-y"
-                  value={notas}
-                  onChange={(evento) => setNotas(evento.target.value)}
-                  maxLength={300}
-                  placeholder="Observaciones de la recarga..."
-                />
-              </Campo>
+              <div className="flex items-end">
+                <p className="text-[11px] text-[var(--texto-suave)]">
+                  Comisión configurada: <span className="font-semibold text-[var(--texto)]">{formatearNumero(comisionPct)}%</span> (se cambia en Inventario &gt; Recargas).
+                </p>
+              </div>
             </div>
+
+            <details className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3" open={mostrarDetalles} onToggle={(e) => setMostrarDetalles(e.currentTarget.open)}>
+              <summary className="cursor-pointer text-xs font-semibold text-[var(--texto-suave)]">Detalles opcionales (teléfono, referencia, notas)</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="Teléfono (opcional)">
+                  <Entrada
+                    value={telefono}
+                    onChange={(evento) => setTelefono(evento.target.value)}
+                    placeholder="0414-1234567"
+                    maxLength={30}
+                  />
+                </Campo>
+                <Campo etiqueta="Referencia (opcional)">
+                  <Entrada
+                    value={referencia}
+                    onChange={(evento) => setReferencia(evento.target.value)}
+                    placeholder="Nro. de referencia"
+                    maxLength={80}
+                  />
+                </Campo>
+                <Campo etiqueta="Notas (opcional)" className="sm:col-span-2">
+                  <textarea
+                    className="campo min-h-16 resize-y"
+                    value={notas}
+                    onChange={(evento) => setNotas(evento.target.value)}
+                    maxLength={300}
+                    placeholder="Observaciones de la recarga..."
+                  />
+                </Campo>
+              </div>
+            </details>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">

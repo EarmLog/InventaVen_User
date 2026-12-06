@@ -25,7 +25,7 @@ export default function ModalEmparejamientoQR({
   const [intento, setIntento] = useState(0);
   const [ultimoCodigo, setUltimoCodigo] = useState("");
   const [totalEscaneos, setTotalEscaneos] = useState(0);
-  const modoEscaner = modo === "pos" ? "pos" : "inventario";
+  const modoEscaner = modo === "pos" ? "pos" : modo === "ticket" ? "ticket" : "inventario";
   const onScanRef = useRef(onScan);
   const onCerrarRef = useRef(onCerrar);
   const cerrarRef = useRef(cerrarAlEscanear);
@@ -119,11 +119,15 @@ export default function ModalEmparejamientoQR({
   const textoTitulo =
     modoEscaner === "pos"
       ? "Conectar escáner móvil (QR) · Modo Punto de venta"
-      : "Conectar escáner móvil (QR) · Modo Registro de inventario";
+      : modoEscaner === "ticket"
+        ? "Conectar escáner móvil (QR) · Modo Ticket físico"
+        : "Conectar escáner móvil (QR) · Modo Registro de inventario";
   const textoDescripcion =
     modoEscaner === "pos"
       ? "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras en tu punto de venta."
-      : "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras para el registro de inventario.";
+      : modoEscaner === "ticket"
+        ? "Escanea este código QR con tu teléfono para capturar el ticket físico y enviar el texto/escaneo a esta PC."
+        : "Escanea este código QR con la cámara de tu teléfono para usarlo como pistola de códigos de barras para el registro de inventario.";
 
   return (
     <Modal
@@ -186,7 +190,9 @@ export default function ModalEmparejamientoQR({
         <p className="text-xs text-[var(--texto-suave)]">
           {modoEscaner === "pos"
             ? "Apunta con la cámara de tu teléfono al código anterior o abre el enlace en tu celular. En modo punto de venta los escaneos se acumulan directamente en el carrito."
-            : "Apunta con la cámara de tu teléfono al código anterior o abre el enlace en tu celular. Al enfocar cualquier producto, se enviará al instante a esta pantalla."}
+            : modoEscaner === "ticket"
+              ? "Apunta con la cámara de tu teléfono al código anterior. Podrás usar la cámara del teléfono para leer el ticket y enviar lo detectado a esta pantalla."
+              : "Apunta con la cámara de tu teléfono al código anterior o abre el enlace en tu celular. Al enfocar cualquier producto, se enviará al instante a esta pantalla."}
         </p>
 
         {ultimoCodigo ? (
