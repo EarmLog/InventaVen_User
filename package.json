@@ -1,6 +1,6 @@
 {
   "name": "inventaven-user",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -26,6 +26,7 @@
     "recharts": "^3.10.1",
     "serwist": "^9.5.13",
     "sonner": "^2.0.8",
+    "tesseract.js": "^7.0.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

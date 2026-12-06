@@ -112,6 +112,8 @@ export function exportarAnalisisExcel({
   facturas = [],
   productos = [],
   categorias = [],
+  recargas = [],
+  impresiones = [],
   nombreArchivo = "analisis.xlsx",
 }) {
   const libro = XLSX.utils.book_new();
@@ -121,6 +123,8 @@ export function exportarAnalisisExcel({
     { nombre: "Facturas", datos: facturas },
     { nombre: "Productos", datos: productos },
     { nombre: "Categorias", datos: categorias },
+    { nombre: "Recargas", datos: recargas },
+    { nombre: "Impresiones", datos: impresiones },
   ];
 
   hojas.forEach((hoja) => {

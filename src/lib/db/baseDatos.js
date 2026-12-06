@@ -189,6 +189,37 @@ class BaseDatosInventaVen extends Dexie {
       recargas:
         "id, codigo, fecha, operadorId, estado, metodoPago, creadoEn, anuladaEn",
     });
+    this.version(11).stores({
+      productos:
+        "id, sku, nombre, categoria, activo, creadoEn, actualizadoEn, fechaRenovacion, visibleTienda",
+      ventas:
+        "id, codigo, numeroFactura, fecha, estado, tipoPago, creadoEn, esCredito, deudaId",
+      ajustes: "clave",
+      secuencias: "nombre",
+      movimientos: "id, productoId, varianteId, tipo, fecha",
+      facturasFiscales:
+        "id, ventaId, tipo, estado, fecha, totalUsd, createdAt, updatedAt",
+      auditorias:
+        "id, usuarioId, accion, entidad, entidadId, fecha, detalle",
+      operacionesEspeciales:
+        "id, tipo, entidadId, entidadTipo, fecha, detalle, estado",
+      proveedores: "id, nombre, rif, telefono, email, creadoEn",
+      compras: "id, fecha, tipo, estado, totalUsd, createdAt, updatedAt",
+      cajas: "id, nombre, codigo, estado, creador, fechaCreacion, fechaCierre",
+      clientes: "id, nombre, telefono, documento, creadoEn, actualizadoEn",
+      deudas:
+        "id, ventaId, clienteId, origen, estado, fecha, saldoUsd, saldoVes, creadoEn, actualizadoEn",
+      abonos:
+        "id, deudaId, clienteId, ventaId, fecha, montoUsd, montoVes, metodoPago",
+      imagenesProducto: "id, productoId, creadoEn, actualizadoEn",
+      diagnosticos: "id, creadoEn, estado, categoria, enviadoEn",
+      operadoresRecarga: "id, nombre, activo, orden, creadoEn, actualizadoEn",
+      montosRecarga: "id, operadorId, monto, activo, orden",
+      recargas:
+        "id, codigo, fecha, operadorId, estado, metodoPago, creadoEn, anuladaEn",
+      impresiones:
+        "id, fecha, tipo, modo, cantidad, totalUsd, totalVes, creadoEn",
+    });
   }
 }
 

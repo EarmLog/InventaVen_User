@@ -97,7 +97,7 @@ export function GraficoVentasDias({ datos = [], altura = 280, moneda = "VES" }) 
   );
 }
 
-export function GraficoComparacion({ datos = [], altura = 280, moneda = "VES" }) {
+export function GraficoComparacion({ datos = [], altura = 280, moneda = "VES", onClickDato }) {
   const claveActual = moneda === "USD" ? "actualUsd" : "actualVes";
   const claveAnterior = moneda === "USD" ? "anteriorUsd" : "anteriorVes";
 
@@ -112,7 +112,15 @@ export function GraficoComparacion({ datos = [], altura = 280, moneda = "VES" })
   return (
     <div style={{ width: "100%", height: altura }}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={datos} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+        <LineChart
+          data={datos}
+          margin={{ top: 12, right: 12, left: -12, bottom: 0 }}
+          onClick={(estado) => {
+            if (onClickDato && estado?.activePayload?.[0]?.payload) {
+              onClickDato(estado.activePayload[0].payload);
+            }
+          }}
+        >
           <CartesianGrid strokeDasharray="4 4" stroke="var(--borde)" vertical={false} />
           <XAxis
             dataKey="etiqueta"
@@ -159,7 +167,7 @@ export function GraficoComparacion({ datos = [], altura = 280, moneda = "VES" })
   );
 }
 
-export function GraficoGananciaMargen({ datos = [], altura = 280, moneda = "VES" }) {
+export function GraficoGananciaMargen({ datos = [], altura = 280, moneda = "VES", onClickDato }) {
   const claveGanancia = moneda === "USD" ? "gananciaUsd" : "gananciaVes";
   const claveMargen = moneda === "USD" ? "margenUsd" : "margenVes";
 
@@ -174,7 +182,15 @@ export function GraficoGananciaMargen({ datos = [], altura = 280, moneda = "VES"
   return (
     <div style={{ width: "100%", height: altura }}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={datos} margin={{ top: 12, right: 4, left: -12, bottom: 0 }}>
+        <ComposedChart
+          data={datos}
+          margin={{ top: 12, right: 4, left: -12, bottom: 0 }}
+          onClick={(estado) => {
+            if (onClickDato && estado?.activePayload?.[0]?.payload) {
+              onClickDato(estado.activePayload[0].payload);
+            }
+          }}
+        >
           <CartesianGrid strokeDasharray="4 4" stroke="var(--borde)" vertical={false} />
           <XAxis
             dataKey="etiqueta"
@@ -231,7 +247,7 @@ export function GraficoGananciaMargen({ datos = [], altura = 280, moneda = "VES"
   );
 }
 
-export function GraficoDeudores({ datos = [], altura = 280, moneda = "VES" }) {
+export function GraficoDeudores({ datos = [], altura = 280, moneda = "VES", onClickDato }) {
   const claveSaldo = moneda === "USD" ? "saldoUsd" : "saldoVes";
   const claveAbonado = moneda === "USD" ? "abonadoUsd" : "abonadoVes";
 
@@ -246,7 +262,15 @@ export function GraficoDeudores({ datos = [], altura = 280, moneda = "VES" }) {
   return (
     <div style={{ width: "100%", height: altura }}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={datos} margin={{ top: 12, right: 8, left: -16, bottom: 0 }}>
+        <ComposedChart
+          data={datos}
+          margin={{ top: 12, right: 8, left: -16, bottom: 0 }}
+          onClick={(estado) => {
+            if (onClickDato && estado?.activePayload?.[0]?.payload) {
+              onClickDato(estado.activePayload[0].payload);
+            }
+          }}
+        >
           <CartesianGrid strokeDasharray="4 4" stroke="var(--borde)" vertical={false} />
           <XAxis
             dataKey="etiqueta"
@@ -289,7 +313,7 @@ export function GraficoDeudores({ datos = [], altura = 280, moneda = "VES" }) {
   );
 }
 
-export function GraficoPagos({ datos = [], altura = 280, moneda = "VES" }) {
+export function GraficoPagos({ datos = [], altura = 280, moneda = "VES", onClickDato }) {
   if (!datos.length) {
     return (
       <div className="flex h-[240px] items-center justify-center text-xs text-[var(--texto-suave)]">
@@ -311,6 +335,8 @@ export function GraficoPagos({ datos = [], altura = 280, moneda = "VES" }) {
             innerRadius={52}
             outerRadius={82}
             paddingAngle={2}
+            onClick={(entrada) => onClickDato?.(entrada)}
+            cursor={onClickDato ? "pointer" : "default"}
           >
             {datos.map((entrada, indice) => (
               <Cell key={entrada.nombre} fill={COLORES[indice % COLORES.length]} />
@@ -337,6 +363,7 @@ export function GraficoProductos({
   moneda = null,
   sufijo = " uds.",
   nombre = "Vendidos",
+  onClickDato,
 }) {
   if (!datos.length) {
     return (
@@ -352,6 +379,11 @@ export function GraficoProductos({
           data={datos}
           layout="vertical"
           margin={{ top: 4, right: 18, left: 4, bottom: 4 }}
+          onClick={(estado) => {
+            if (onClickDato && estado?.activePayload?.[0]?.payload) {
+              onClickDato(estado.activePayload[0].payload);
+            }
+          }}
         >
           <CartesianGrid strokeDasharray="4 4" stroke="var(--borde)" horizontal={false} />
           <XAxis type="number" hide />
@@ -364,7 +396,13 @@ export function GraficoProductos({
             tick={{ fontSize: 10, fill: "var(--texto-suave)" }}
           />
           <Tooltip content={<TooltipAnalitico moneda={moneda} sufijo={sufijo} />} />
-          <Bar dataKey="valor" name={nombre} fill={color} radius={[0, 8, 8, 0]} />
+          <Bar
+            dataKey="valor"
+            name={nombre}
+            fill={color}
+            radius={[0, 8, 8, 0]}
+            cursor={onClickDato ? "pointer" : "default"}
+          />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -376,6 +414,7 @@ export function GraficoCategorias({
   altura = 300,
   moneda = "VES",
   nombre = "Ingresos",
+  onClickDato,
 }) {
   if (!datos.length) {
     return (
@@ -391,6 +430,11 @@ export function GraficoCategorias({
           data={datos}
           layout="vertical"
           margin={{ top: 4, right: 18, left: 4, bottom: 4 }}
+          onClick={(estado) => {
+            if (onClickDato && estado?.activePayload?.[0]?.payload) {
+              onClickDato(estado.activePayload[0].payload);
+            }
+          }}
         >
           <CartesianGrid strokeDasharray="4 4" stroke="var(--borde)" horizontal={false} />
           <XAxis type="number" hide />
@@ -403,7 +447,7 @@ export function GraficoCategorias({
             tick={{ fontSize: 10, fill: "var(--texto-suave)" }}
           />
           <Tooltip content={<TooltipAnalitico moneda={moneda} />} />
-          <Bar dataKey="valor" name={nombre} radius={[0, 8, 8, 0]}>
+          <Bar dataKey="valor" name={nombre} radius={[0, 8, 8, 0]} cursor={onClickDato ? "pointer" : "default"}>
             {datos.map((entrada, indice) => (
               <Cell key={entrada.nombre} fill={COLORES[indice % COLORES.length]} />
             ))}

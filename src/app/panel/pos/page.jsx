@@ -7,7 +7,10 @@ import {
   AlertTriangle,
   Boxes,
   Camera,
+  Copy,
+  FileSearch,
   PackageOpen,
+  Printer,
   QrCode,
   Search,
   ShoppingCart,
@@ -32,6 +35,8 @@ import PanelCarrito from "@/components/modules/pos/PanelCarrito";
 import ModalCobro from "@/components/modules/pos/ModalCobro";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalRecargas from "@/components/modules/pos/ModalRecargas";
+import ModalImpresionesCopias from "@/components/modules/pos/ModalImpresionesCopias";
+import ModalEscaneoTicket from "@/components/modules/pos/ModalEscaneoTicket";
 import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
 import { PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
@@ -68,6 +73,8 @@ export default function PaginaPOS() {
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
   const [recargasAbierto, setRecargasAbierto] = useState(false);
+  const [modalImpresion, setModalImpresion] = useState({ abierto: false, tipo: "impresion" });
+  const [ticketAbierto, setTicketAbierto] = useState(false);
 
   const activos = useMemo(
     () => productos.filter((producto) => producto.activo !== false),
@@ -188,6 +195,28 @@ export default function PaginaPOS() {
     });
     setProductoVariante(null);
     toast.success(`${producto.nombre} agregado al carrito.`, { duration: 1200 });
+  }
+
+  function agregarLineasDesdeTicket(lineasTicket) {
+    setCarrito((anterior) => {
+      const siguiente = [...anterior];
+      for (const item of lineasTicket || []) {
+        const producto = item.producto;
+        if (!producto) continue;
+        const variante = (producto.variantes || []).find((v) => v.id === item.varianteId) || null;
+        const stock = Number(variante ? variante.stock : producto.stock) || 0;
+        const cantidadSolicitada = Math.max(1, Math.floor(Number(item.cantidad) || 1));
+        const clave = `${producto.id}::${variante?.id || "base"}`;
+        const idx = siguiente.findIndex((l) => l.clave === clave);
+        const actual = idx >= 0 ? siguiente[idx].cantidad : 0;
+        const disponible = Math.max(0, stock - actual);
+        const cantidadFinal = Math.min(cantidadSolicitada, disponible);
+        if (cantidadFinal <= 0) continue;
+        if (idx >= 0) siguiente[idx] = { ...siguiente[idx], cantidad: actual + cantidadFinal };
+        else siguiente.push({ clave, productoId: producto.id, varianteId: variante?.id || null, cantidad: cantidadFinal });
+      }
+      return siguiente;
+    });
   }
 
   function procesarCodigoEscaneado(codigo) {
@@ -346,6 +375,22 @@ export default function PaginaPOS() {
             <Wallet className="h-4 w-4 text-[var(--primario)]" />
             Recargas
           </Boton>
+          <Boton
+            variante="secundario"
+            onClick={() => setModalImpresion({ abierto: true, tipo: "impresion" })}
+            title="Registrar impresiones"
+          >
+            <Printer className="h-4 w-4 text-[var(--primario)]" />
+            Impresiones
+          </Boton>
+          <Boton
+            variante="secundario"
+            onClick={() => setModalImpresion({ abierto: true, tipo: "copia" })}
+            title="Registrar copias"
+          >
+            <Copy className="h-4 w-4 text-[var(--primario)]" />
+            Copias
+          </Boton>
           <Link
             href="/panel/inventario"
             className="inline-flex items-center gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-xs font-semibold transition hover:bg-[var(--superficie-2)]"
@@ -393,6 +438,14 @@ export default function PaginaPOS() {
               >
                 <Camera className="h-4 w-4" />
                 <span className="hidden sm:inline">Escanear</span>
+              </Boton>
+              <Boton
+                variante="secundario"
+                onClick={() => setTicketAbierto(true)}
+                title="Escanear ticket físico"
+              >
+                <FileSearch className="h-4 w-4 text-[var(--primario)]" />
+                <span className="hidden sm:inline">Ticket</span>
               </Boton>
               <Boton
                 variante="secundario"
@@ -636,6 +689,19 @@ export default function PaginaPOS() {
         onCerrar={() => setRecargasAbierto(false)}
         tasa={tasa}
         perfil={perfil}
+      />
+
+      <ModalImpresionesCopias
+        abierto={modalImpresion.abierto}
+        tipo={modalImpresion.tipo}
+        onCerrar={() => setModalImpresion((prev) => ({ ...prev, abierto: false }))}
+      />
+
+      <ModalEscaneoTicket
+        abierto={ticketAbierto}
+        onCerrar={() => setTicketAbierto(false)}
+        productos={activos}
+        onAgregarLineas={agregarLineasDesdeTicket}
       />
     </div>
   );

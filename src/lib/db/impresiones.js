@@ -1,0 +1,96 @@
+import { db } from "./baseDatos";
+import { CLAVES_IMPRESIONES, calcularImpresion, normalizarConfigImpresiones } from "@/lib/utilidades/impresiones";
+import { generarId, limpiarNumero, limpiarTexto, redondear } from "@/lib/utilidades/formato";
+import { guardarAjuste, guardarAjustes, obtenerAjustes } from "./repositorios";
+
+function validarBaseDatos() {
+  if (!db) throw new Error("La base de datos no está disponible.");
+  return db;
+}
+
+export async function obtenerConfigImpresiones() {
+  const ajustes = await obtenerAjustes([
+    CLAVES_IMPRESIONES.PRECIO_BN,
+    CLAVES_IMPRESIONES.PRECIO_COLOR,
+    CLAVES_IMPRESIONES.COSTO_HOJA,
+    CLAVES_IMPRESIONES.COSTO_TINTA_BN,
+    CLAVES_IMPRESIONES.COSTO_TINTA_COLOR,
+    CLAVES_IMPRESIONES.STOCK_HOJAS,
+  ]);
+  return normalizarConfigImpresiones(ajustes);
+}
+
+export async function guardarConfigImpresiones(config = {}) {
+  validarBaseDatos();
+  const limpia = normalizarConfigImpresiones({
+    [CLAVES_IMPRESIONES.PRECIO_BN]: config.precioBn,
+    [CLAVES_IMPRESIONES.PRECIO_COLOR]: config.precioColor,
+    [CLAVES_IMPRESIONES.COSTO_HOJA]: config.costoHoja,
+    [CLAVES_IMPRESIONES.COSTO_TINTA_BN]: config.costoTintaBn,
+    [CLAVES_IMPRESIONES.COSTO_TINTA_COLOR]: config.costoTintaColor,
+    [CLAVES_IMPRESIONES.STOCK_HOJAS]: config.stockHojas,
+  });
+  await guardarAjustes({
+    [CLAVES_IMPRESIONES.PRECIO_BN]: limpia.precioBn,
+    [CLAVES_IMPRESIONES.PRECIO_COLOR]: limpia.precioColor,
+    [CLAVES_IMPRESIONES.COSTO_HOJA]: limpia.costoHoja,
+    [CLAVES_IMPRESIONES.COSTO_TINTA_BN]: limpia.costoTintaBn,
+    [CLAVES_IMPRESIONES.COSTO_TINTA_COLOR]: limpia.costoTintaColor,
+    [CLAVES_IMPRESIONES.STOCK_HOJAS]: limpia.stockHojas,
+  });
+  return limpia;
+}
+
+export async function listarImpresiones() {
+  if (!db) return [];
+  return db.impresiones.orderBy("fecha").reverse().toArray();
+}
+
+export async function registrarImpresion({
+  tipo = "impresion",
+  modo = "bn",
+  cantidad = 1,
+  tasaUsd = 0,
+  notas = "",
+  usuarioId = null,
+  usuarioNombre = "",
+}) {
+  validarBaseDatos();
+  const config = await obtenerConfigImpresiones();
+  const calculo = calcularImpresion({ modo, cantidad, config, tasaUsd });
+  if (calculo.cantidad <= 0) throw new Error("La cantidad debe ser mayor que cero.");
+  if (calculo.totalVes <= 0) throw new Error("Configura el precio por página antes de registrar.");
+
+  const ahora = new Date().toISOString();
+  const registro = {
+    id: generarId(),
+    tipo: tipo === "copia" ? "copia" : "impresion",
+    modo: modo === "color" ? "color" : "bn",
+    cantidad: calculo.cantidad,
+    precioUnitarioVes: calculo.precioUnitarioVes,
+    totalVes: calculo.totalVes,
+    totalUsd: calculo.totalUsd,
+    costoHojaVes: calculo.costoHojaVes,
+    costoTintaVes: calculo.costoTintaVes,
+    costoTotalVes: calculo.costoTotalVes,
+    costoTotalUsd: calculo.costoTotalUsd,
+    gananciaVes: calculo.gananciaVes,
+    gananciaUsd: calculo.gananciaUsd,
+    margen: calculo.margen,
+    tasaUsd: Number(tasaUsd) || 0,
+    notas: limpiarTexto(notas, 200),
+    usuarioId,
+    usuarioNombre: limpiarTexto(usuarioNombre, 120),
+    fecha: ahora,
+    creadoEn: ahora,
+  };
+
+  await db.transaction("rw", db.impresiones, db.ajustes, async () => {
+    await db.impresiones.put(registro);
+    const stockActual = Math.max(0, limpiarNumero(config.stockHojas, 0));
+    const nuevoStock = Math.max(0, redondear(stockActual - calculo.cantidad));
+    await db.ajustes.put({ clave: CLAVES_IMPRESIONES.STOCK_HOJAS, valor: nuevoStock });
+  });
+
+  return registro;
+}

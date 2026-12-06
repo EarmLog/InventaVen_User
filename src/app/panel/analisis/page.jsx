@@ -54,22 +54,28 @@ import {
   granularidadAutomatica,
   obtenerPeriodoAnterior,
   rankingProductos,
+  rankingProductosMenosVendidos,
 } from "@/lib/utilidades/analisis";
+import { calcularTotalesRecargas } from "@/lib/utilidades/analisisRecargas";
 import { resumirFacturacion, resumirCompras } from "@/lib/utilidades/fiscalidad";
 import {
   eliminarCompra,
   listarAbonos,
   listarDeudas,
 } from "@/lib/db/repositorios";
+import { listarRecargas } from "@/lib/db/recargas";
+import { listarImpresiones } from "@/lib/db/impresiones";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
 import {
   fechaParaInput,
+  finDeMes,
   formatearFecha,
   formatearFechaHora,
   formatearNumero,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
+  inicioDeMes,
   redondear,
   sumarDias,
   ventasEnRango,
@@ -224,10 +230,16 @@ export default function PaginaAnalisis() {
     ) || [];
   const deudas = useLiveQuery(() => listarDeudas(), [], []) || [];
   const abonos = useLiveQuery(() => listarAbonos(), [], []) || [];
+  const recargas =
+    useLiveQuery(() => (db ? db.recargas.toArray() : []), [], []) || [];
+  const impresiones =
+    useLiveQuery(() => (db ? db.impresiones.toArray() : []), [], []) || [];
   const [desde, setDesde] = useState(() =>
-    fechaParaInput(sumarDias(new Date(), -29))
+    fechaParaInput(inicioDeMes(new Date()))
   );
-  const [hasta, setHasta] = useState(() => fechaParaInput(new Date()));
+  const [hasta, setHasta] = useState(() =>
+    fechaParaInput(finDeMes(new Date()))
+  );
   const [factura, setFactura] = useState(null);
   const [ventaReportar, setVentaReportar] = useState(null);
   const [moneda, setMoneda] = useState("VES");
@@ -265,6 +277,69 @@ export default function PaginaAnalisis() {
     () => calcularTotales(ventasAnteriores),
     [ventasAnteriores]
   );
+  const totalesRecargas = useMemo(
+    () => calcularTotalesRecargas(recargas, desde, hasta),
+    [recargas, desde, hasta]
+  );
+  const totalesImpresiones = useMemo(() => {
+    const filtradas = (impresiones || []).filter((item) => {
+      if (!item?.fecha) return false;
+      const fecha = fechaParaInput(new Date(item.fecha));
+      if (desde && fecha < desde) return false;
+      if (hasta && fecha > hasta) return false;
+      return true;
+    });
+    const base = {
+      cantidad: 0,
+      totalUsd: 0,
+      totalVes: 0,
+      costoUsd: 0,
+      costoVes: 0,
+      gananciaUsd: 0,
+      gananciaVes: 0,
+      bn: { cantidad: 0, totalVes: 0, totalUsd: 0, gananciaVes: 0, gananciaUsd: 0 },
+      color: { cantidad: 0, totalVes: 0, totalUsd: 0, gananciaVes: 0, gananciaUsd: 0 },
+      copias: 0,
+      impresiones: 0,
+    };
+    filtradas.forEach((item) => {
+      const cantidad = Number(item.cantidad) || 0;
+      const totalUsd = Number(item.totalUsd) || 0;
+      const totalVes = Number(item.totalVes) || 0;
+      const costoUsd = Number(item.costoTotalUsd) || 0;
+      const costoVes = Number(item.costoTotalVes) || 0;
+      const gananciaUsd = Number(item.gananciaUsd) || 0;
+      const gananciaVes = Number(item.gananciaVes) || 0;
+      base.cantidad += cantidad;
+      base.totalUsd += totalUsd;
+      base.totalVes += totalVes;
+      base.costoUsd += costoUsd;
+      base.costoVes += costoVes;
+      base.gananciaUsd += gananciaUsd;
+      base.gananciaVes += gananciaVes;
+      const modo = item.modo === "color" ? "color" : "bn";
+      base[modo].cantidad += cantidad;
+      base[modo].totalVes += totalVes;
+      base[modo].totalUsd += totalUsd;
+      base[modo].gananciaVes += gananciaVes;
+      base[modo].gananciaUsd += gananciaUsd;
+      if (item.tipo === "copia") base.copias += cantidad;
+      else base.impresiones += cantidad;
+    });
+    const red = (n) => redondear(n);
+    return {
+      ...base,
+      totalUsd: red(base.totalUsd),
+      totalVes: red(base.totalVes),
+      costoUsd: red(base.costoUsd),
+      costoVes: red(base.costoVes),
+      gananciaUsd: red(base.gananciaUsd),
+      gananciaVes: red(base.gananciaVes),
+      bn: { ...base.bn, totalVes: red(base.bn.totalVes), totalUsd: red(base.bn.totalUsd), gananciaVes: red(base.bn.gananciaVes), gananciaUsd: red(base.bn.gananciaUsd) },
+      color: { ...base.color, totalVes: red(base.color.totalVes), totalUsd: red(base.color.totalUsd), gananciaVes: red(base.color.gananciaVes), gananciaUsd: red(base.color.gananciaUsd) },
+      margen: base.totalVes > 0 ? redondear((base.gananciaVes / base.totalVes) * 100, 1) : 0,
+    };
+  }, [impresiones, desde, hasta]);
 
   const variacionVentas = useMemo(
     () =>
@@ -478,6 +553,20 @@ export default function PaginaAnalisis() {
     [ranking]
   );
 
+  const menosVendidos = useMemo(
+    () =>
+      rankingProductosMenosVendidos(enRango, criterioProductos, moneda, 8).map(
+        (producto) => ({
+          ...producto,
+          nombreCorto:
+            producto.nombre.length > 22
+              ? `${producto.nombre.slice(0, 21)}…`
+              : producto.nombre,
+        })
+      ),
+    [enRango, criterioProductos, moneda]
+  );
+
   const resumenHorario = useMemo(() => agruparPorHoraDia(enRango), [enRango]);
 
   const recientes = ventas.slice(0, 12);
@@ -570,15 +659,46 @@ export default function PaginaAnalisis() {
 
   function exportarExcel() {
     try {
-      if (!enRango.length) {
-        toast.error("No hay ventas en el período para exportar.");
+      if (!enRango.length && !totalesRecargas.cantidad && !totalesImpresiones.cantidad) {
+        toast.error("No hay datos en el período para exportar.");
         return;
       }
+      const recargasExportacion = (recargas || [])
+        .filter((r) => r?.fecha && r.estado !== "anulada" && fechaParaInput(new Date(r.fecha)) >= desde && fechaParaInput(new Date(r.fecha)) <= hasta)
+        .map((r) => ({
+          Fecha: formatearFechaHora(r.fecha),
+          Operador: r.operadorNombre || r.operador || "",
+          "Monto base VES": Number(r.montoBaseVes || r.baseVes || 0),
+          "Comisión VES": Number(r.comisionVes || r.montoComisionVes || 0),
+          "Total VES": Number(r.totalVes || r.totalCobradoVes || 0),
+          Estado: r.estado || "completada",
+        }));
+      const impresionesExportacion = (impresiones || [])
+        .filter((i) => i?.fecha && fechaParaInput(new Date(i.fecha)) >= desde && fechaParaInput(new Date(i.fecha)) <= hasta)
+        .map((i) => ({
+          Fecha: formatearFechaHora(i.fecha),
+          Tipo: i.tipo || "",
+          Modo: i.modo || "",
+          Cantidad: Number(i.cantidad || 0),
+          "Total VES": Number(i.totalVes || 0),
+          "Costo VES": Number(i.costoTotalVes || 0),
+          "Ganancia VES": Number(i.gananciaVes || 0),
+        }));
       exportarAnalisisExcel({
-        resumen: resumenExportacion,
+        resumen: [
+          ...resumenExportacion,
+          ["Recargas (cantidad)", String(totalesRecargas.cantidad)],
+          ["Recargas total VES", formatearVes(totalesRecargas.totalVes)],
+          ["Recargas comisión VES", formatearVes(totalesRecargas.comisionVes)],
+          ["Impresiones/copias (páginas)", String(totalesImpresiones.cantidad)],
+          ["Impresiones total VES", formatearVes(totalesImpresiones.totalVes)],
+          ["Impresiones ganancia VES", formatearVes(totalesImpresiones.gananciaVes)],
+        ],
         facturas: facturasExportacion,
         productos: productosExportacion,
         categorias: categoriasExportacion,
+        recargas: recargasExportacion,
+        impresiones: impresionesExportacion,
         nombreArchivo: `analisis-${desde}-a-${hasta}.xlsx`,
       });
       toast.success("Excel generado correctamente.");
@@ -589,8 +709,8 @@ export default function PaginaAnalisis() {
 
   function exportarPdf() {
     try {
-      if (!enRango.length) {
-        toast.error("No hay ventas en el período para exportar.");
+      if (!enRango.length && !totalesRecargas.cantidad && !totalesImpresiones.cantidad) {
+        toast.error("No hay datos en el período para exportar.");
         return;
       }
       const columnas = [
@@ -612,7 +732,15 @@ export default function PaginaAnalisis() {
       exportarAnalisisPdf({
         titulo: "Análisis de ventas",
         subtitulo: `Del ${desdeVisible} al ${hastaVisible}`,
-        resumen: resumenExportacion.map((fila) => [fila.Indicador, fila.Valor]),
+        resumen: [
+          ...resumenExportacion.map((fila) => [fila.Indicador, fila.Valor]),
+          ["Recargas (cantidad)", String(totalesRecargas.cantidad)],
+          ["Recargas total", formatearVes(totalesRecargas.totalVes)],
+          ["Recargas comisión", formatearVes(totalesRecargas.comisionVes)],
+          ["Impresiones/copias (páginas)", String(totalesImpresiones.cantidad)],
+          ["Impresiones total", formatearVes(totalesImpresiones.totalVes)],
+          ["Impresiones ganancia", formatearVes(totalesImpresiones.gananciaVes)],
+        ],
         columnas,
         filas,
         nombreArchivo: `analisis-${desde}-a-${hasta}.pdf`,
@@ -957,6 +1085,17 @@ export default function PaginaAnalisis() {
             datos={datosComparacion}
             moneda={moneda}
             altura={270}
+            onClickDato={(punto) =>
+              setDetalleMetrica({
+                titulo: `Comparación: ${punto.etiqueta || "Período"}`,
+                descripcion: "Detalle del punto seleccionado en la comparación de períodos.",
+                resumen: [
+                  { etiqueta: "Actual", valor: formatearMonto(punto.actualUsd, punto.actualVes, moneda) },
+                  { etiqueta: "Anterior", valor: formatearMonto(punto.anteriorUsd, punto.anteriorVes, moneda) },
+                ],
+                detalles: [],
+              })
+            }
           />
         </Tarjeta>
 
@@ -967,7 +1106,22 @@ export default function PaginaAnalisis() {
               Distribución de los ingresos del período.
             </p>
           </div>
-          <GraficoPagos datos={datosPagos} moneda={moneda} altura={260} />
+          <GraficoPagos
+            datos={datosPagos}
+            moneda={moneda}
+            altura={260}
+            onClickDato={(entrada) =>
+              setDetalleMetrica({
+                titulo: `Método de pago: ${entrada.nombre}`,
+                descripcion: "Detalle del método de pago seleccionado.",
+                resumen: [
+                  { etiqueta: "Total", valor: formatearMonto(entrada.totalUsd, entrada.totalVes, moneda) },
+                  { etiqueta: "Transacciones", valor: String(entrada.cantidad || 0) },
+                ],
+                detalles: [],
+              })
+            }
+          />
         </Tarjeta>
       </div>
 
@@ -989,6 +1143,17 @@ export default function PaginaAnalisis() {
             datos={datosPeriodo}
             moneda={moneda}
             altura={270}
+            onClickDato={(punto) =>
+              setDetalleMetrica({
+                titulo: `Ganancia: ${punto.etiqueta || "Período"}`,
+                descripcion: "Detalle del punto seleccionado en ganancia y margen.",
+                resumen: [
+                  { etiqueta: "Ganancia", valor: formatearMonto(punto.gananciaUsd, punto.gananciaVes, moneda) },
+                  { etiqueta: "Margen", valor: formatearPorcentaje(moneda === "USD" ? punto.margenUsd : punto.margenVes) },
+                ],
+                detalles: [],
+              })
+            }
           />
         </Tarjeta>
 
@@ -1003,6 +1168,21 @@ export default function PaginaAnalisis() {
             datos={categoriasGrafico}
             moneda={moneda}
             altura={260}
+            onClickDato={(categoria) =>
+              setDetalleMetrica({
+                titulo: `Categoría: ${categoria.nombre}`,
+                descripcion: "Detalle de la categoría seleccionada.",
+                resumen: [
+                  { etiqueta: "Ingresos", valor: formatearMonto(categoria.totalUsd, categoria.totalVes, moneda) },
+                  { etiqueta: "Ganancia", valor: formatearMonto(categoria.gananciaUsd, categoria.gananciaVes, moneda) },
+                  { etiqueta: "Unidades", valor: formatearNumero(categoria.unidades) },
+                  { etiqueta: "Margen", valor: formatearPorcentaje(moneda === "USD" ? categoria.margenUsd : categoria.margenVes) },
+                ],
+                detalles: [
+                  { etiqueta: "Facturas", valor: String(categoria.facturas || 0) },
+                ],
+              })
+            }
           />
           {categorias.length ? (
             <div className="mt-3 space-y-1.5 border-t border-[var(--borde)] pt-3">
@@ -1172,7 +1352,22 @@ export default function PaginaAnalisis() {
           />
         </div>
         <div className="mt-4 border-t border-[var(--borde)] pt-4">
-          <GraficoDeudores datos={datosDeudores} moneda={moneda} altura={270} />
+          <GraficoDeudores
+            datos={datosDeudores}
+            moneda={moneda}
+            altura={270}
+            onClickDato={(punto) =>
+              setDetalleMetrica({
+                titulo: `Deudores: ${punto.etiqueta || "Período"}`,
+                descripcion: "Detalle del punto seleccionado en deudores y cobranzas.",
+                resumen: [
+                  { etiqueta: "Saldo", valor: formatearMonto(punto.saldoUsd, punto.saldoVes, moneda) },
+                  { etiqueta: "Abonado", valor: formatearMonto(punto.abonadoUsd, punto.abonadoVes, moneda) },
+                ],
+                detalles: [],
+              })
+            }
+          />
         </div>
       </Tarjeta>
 
@@ -1323,13 +1518,13 @@ export default function PaginaAnalisis() {
         </Tarjeta>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_1.35fr]">
+      <div className="grid gap-4 xl:grid-cols-2">
         <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-sm font-bold">Productos más vendidos</h2>
               <p className="text-[11px] text-[var(--texto-suave)]">
-                Ranking por {nombreProductos.toLowerCase()} en el período.
+                Ranking por {nombreProductos.toLowerCase()} en el período. Toca una barra para ver detalle.
               </p>
             </div>
             <Selector
@@ -1351,13 +1546,46 @@ export default function PaginaAnalisis() {
             moneda={monedaProductos}
             sufijo={sufijoProductos}
             nombre={nombreProductos}
+            onClickDato={(producto) =>
+              setDetalleMetrica({
+                titulo: `Producto: ${producto.nombre}`,
+                descripcion: "Detalle del producto seleccionado en el ranking de más vendidos.",
+                resumen: [
+                  { etiqueta: "Unidades", valor: formatearNumero(producto.cantidad) },
+                  { etiqueta: "Ingresos", valor: formatearMonto(producto.totalUsd, producto.totalVes, moneda) },
+                  { etiqueta: "Ganancia", valor: formatearMonto(producto.gananciaUsd, producto.gananciaVes, moneda) },
+                  { etiqueta: "Margen", valor: formatearPorcentaje(moneda === "USD" ? producto.margenUsd : producto.margenVes) },
+                ],
+                detalles: [
+                  { etiqueta: "SKU", valor: producto.sku || "—" },
+                  { etiqueta: "Criterio actual", valor: nombreProductos },
+                ],
+              })
+            }
           />
           {topProductos.length ? (
             <div className="mt-3 space-y-1.5 border-t border-[var(--borde)] pt-3">
               {topProductos.slice(0, 3).map((producto, indice) => (
-                <div
+                <button
+                  type="button"
                   key={producto.sku || producto.nombre}
-                  className="flex items-center justify-between gap-2 text-[11px]"
+                  className="flex w-full items-center justify-between gap-2 text-left text-[11px]"
+                  onClick={() =>
+                    setDetalleMetrica({
+                      titulo: `Producto: ${producto.nombre}`,
+                      descripcion: "Detalle del producto seleccionado en el ranking de más vendidos.",
+                      resumen: [
+                        { etiqueta: "Unidades", valor: formatearNumero(producto.cantidad) },
+                        { etiqueta: "Ingresos", valor: formatearMonto(producto.totalUsd, producto.totalVes, moneda) },
+                        { etiqueta: "Ganancia", valor: formatearMonto(producto.gananciaUsd, producto.gananciaVes, moneda) },
+                        { etiqueta: "Margen", valor: formatearPorcentaje(moneda === "USD" ? producto.margenUsd : producto.margenVes) },
+                      ],
+                      detalles: [
+                        { etiqueta: "SKU", valor: producto.sku || "—" },
+                        { etiqueta: "Criterio actual", valor: nombreProductos },
+                      ],
+                    })
+                  }
                 >
                   <span className="truncate text-[var(--texto-suave)]">
                     {indice + 1}. {producto.nombre}
@@ -1365,22 +1593,89 @@ export default function PaginaAnalisis() {
                   <span className="shrink-0 font-semibold">
                     {formatearProducto(producto)}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           ) : null}
         </Tarjeta>
 
         <Tarjeta className="min-w-0 p-4 sm:p-5">
-          <div className="mb-3">
-            <h2 className="text-sm font-bold">Ventas por día y hora</h2>
+          <div className="mb-2">
+            <h2 className="text-sm font-bold">Productos menos vendidos</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">
-              Concentración de ventas para detectar tus mejores momentos.
+              Productos con menor movimiento por {nombreProductos.toLowerCase()} en el período. Toca una barra para ver detalle.
             </p>
           </div>
-          <MapaCalorHorarios resumen={resumenHorario} moneda={moneda} />
+          <GraficoProductos
+            datos={menosVendidos.slice(0, 6)}
+            altura={290}
+            moneda={monedaProductos}
+            sufijo={sufijoProductos}
+            nombre={nombreProductos}
+            color="#f59e0b"
+            onClickDato={(producto) =>
+              setDetalleMetrica({
+                titulo: `Producto: ${producto.nombre}`,
+                descripcion: "Detalle del producto seleccionado en el ranking de menos vendidos.",
+                resumen: [
+                  { etiqueta: "Unidades", valor: formatearNumero(producto.cantidad) },
+                  { etiqueta: "Ingresos", valor: formatearMonto(producto.totalUsd, producto.totalVes, moneda) },
+                  { etiqueta: "Ganancia", valor: formatearMonto(producto.gananciaUsd, producto.gananciaVes, moneda) },
+                  { etiqueta: "Margen", valor: formatearPorcentaje(moneda === "USD" ? producto.margenUsd : producto.margenVes) },
+                ],
+                detalles: [
+                  { etiqueta: "SKU", valor: producto.sku || "—" },
+                  { etiqueta: "Criterio actual", valor: nombreProductos },
+                ],
+              })
+            }
+          />
+          {menosVendidos.length ? (
+            <div className="mt-3 space-y-1.5 border-t border-[var(--borde)] pt-3">
+              {menosVendidos.slice(0, 3).map((producto, indice) => (
+                <button
+                  type="button"
+                  key={`${producto.sku || producto.nombre}-menos`}
+                  className="flex w-full items-center justify-between gap-2 text-left text-[11px]"
+                  onClick={() =>
+                    setDetalleMetrica({
+                      titulo: `Producto: ${producto.nombre}`,
+                      descripcion: "Detalle del producto seleccionado en el ranking de menos vendidos.",
+                      resumen: [
+                        { etiqueta: "Unidades", valor: formatearNumero(producto.cantidad) },
+                        { etiqueta: "Ingresos", valor: formatearMonto(producto.totalUsd, producto.totalVes, moneda) },
+                        { etiqueta: "Ganancia", valor: formatearMonto(producto.gananciaUsd, producto.gananciaVes, moneda) },
+                        { etiqueta: "Margen", valor: formatearPorcentaje(moneda === "USD" ? producto.margenUsd : producto.margenVes) },
+                      ],
+                      detalles: [
+                        { etiqueta: "SKU", valor: producto.sku || "—" },
+                        { etiqueta: "Criterio actual", valor: nombreProductos },
+                      ],
+                    })
+                  }
+                >
+                  <span className="truncate text-[var(--texto-suave)]">
+                    {indice + 1}. {producto.nombre}
+                  </span>
+                  <span className="shrink-0 font-semibold">
+                    {formatearProducto(producto)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </Tarjeta>
       </div>
+
+      <Tarjeta className="min-w-0 p-4 sm:p-5">
+        <div className="mb-3">
+          <h2 className="text-sm font-bold">Ventas por día y hora</h2>
+          <p className="text-[11px] text-[var(--texto-suave)]">
+            Concentración de ventas para detectar tus mejores momentos.
+          </p>
+        </div>
+        <MapaCalorHorarios resumen={resumenHorario} moneda={moneda} />
+      </Tarjeta>
 
       <Tarjeta className="min-w-0 p-4 sm:p-5">
         <div className="mb-2">
@@ -1492,6 +1787,150 @@ export default function PaginaAnalisis() {
             ))}
           </div>
         )}
+      </Tarjeta>
+
+      <Tarjeta className="overflow-hidden p-0">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--borde)] px-4 py-3">
+          <div>
+            <h2 className="text-sm font-bold">Recargas</h2>
+            <p className="text-[11px] text-[var(--texto-suave)]">
+              Resumen de recargas realizadas en el período seleccionado.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Etiqueta variante="neutra">{totalesRecargas.cantidad} recargas</Etiqueta>
+            <Boton
+              variante="secundario"
+              tamano="sm"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Detalle de recargas",
+                  descripcion: `Recargas del período ${formatearFecha(desde)} al ${formatearFecha(hasta)}.`,
+                  resumen: [
+                    { etiqueta: "Total cobrado", valor: formatearMonto(totalesRecargas.totalUsd, totalesRecargas.totalVes, moneda) },
+                    { etiqueta: "Comisión ganada", valor: formatearMonto(totalesRecargas.comisionUsd, totalesRecargas.comisionVes, moneda) },
+                    { etiqueta: "Monto base", valor: formatearMonto(totalesRecargas.baseUsd, totalesRecargas.baseVes, moneda) },
+                    { etiqueta: "Cargo punto", valor: formatearMonto(totalesRecargas.cargoPuntoUsd, totalesRecargas.cargoPuntoVes, moneda) },
+                  ],
+                  detalles: totalesRecargas.porOperador.map((op) => ({
+                    etiqueta: `${op.nombre} (${op.cantidad})`,
+                    valor: `${formatearMonto(op.totalUsd, op.totalVes, moneda)} · comisión ${formatearMonto(op.comisionUsd, op.comisionVes, moneda)}`,
+                  })),
+                })
+              }
+            >
+              Ver detalle
+            </Boton>
+          </div>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Total cobrado</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">
+              {formatearMonto(totalesRecargas.totalUsd, totalesRecargas.totalVes, moneda)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Monto base</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">
+              {formatearMonto(totalesRecargas.baseUsd, totalesRecargas.baseVes, moneda)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Comisión ganada</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">
+              {formatearMonto(totalesRecargas.comisionUsd, totalesRecargas.comisionVes, moneda)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Cargo punto</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">
+              {formatearMonto(totalesRecargas.cargoPuntoUsd, totalesRecargas.cargoPuntoVes, moneda)}
+            </p>
+          </div>
+        </div>
+        {totalesRecargas.porOperador.length > 0 ? (
+          <div className="border-t border-[var(--borde)] px-4 py-3">
+            <p className="mb-2 text-xs font-semibold text-[var(--texto-suave)]">Por operador</p>
+            <div className="space-y-2">
+              {totalesRecargas.porOperador.map((op) => (
+                <div key={op.nombre} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-[var(--texto)]">{op.nombre}</p>
+                    <p className="text-[10px] text-[var(--texto-suave)]">{op.cantidad} recarga{op.cantidad === 1 ? "" : "s"}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold text-[var(--texto)]">{formatearMonto(op.totalUsd, op.totalVes, moneda)}</p>
+                    <p className="text-[10px] text-[var(--texto-suave)]">Comisión {formatearMonto(op.comisionUsd, op.comisionVes, moneda)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="border-t border-[var(--borde)] px-4 py-6 text-center text-sm text-[var(--texto-suave)]">
+            No hay recargas registradas en este período.
+          </div>
+        )}
+      </Tarjeta>
+
+      <Tarjeta className="overflow-hidden p-0">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--borde)] px-4 py-3">
+          <div>
+            <h2 className="text-sm font-bold">Impresiones y copias</h2>
+            <p className="text-[11px] text-[var(--texto-suave)]">
+              Ingresos, costos y ganancia por impresiones/copias en el período.
+            </p>
+          </div>
+          <Etiqueta variante="neutra">{totalesImpresiones.cantidad} páginas</Etiqueta>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Ingresos</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">{formatearMonto(totalesImpresiones.totalUsd, totalesImpresiones.totalVes, moneda)}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">{totalesImpresiones.impresiones} impresiones · {totalesImpresiones.copias} copias</p>
+          </div>
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Costo estimado</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">{formatearMonto(totalesImpresiones.costoUsd, totalesImpresiones.costoVes, moneda)}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">Hojas + tinta</p>
+          </div>
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Ganancia</p>
+            <p className={`mt-1 text-base font-bold ${totalesImpresiones.gananciaVes < 0 ? "text-[var(--peligro)]" : "text-[var(--texto)]"}`}>{formatearMonto(totalesImpresiones.gananciaUsd, totalesImpresiones.gananciaVes, moneda)}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">Margen {formatearPorcentaje(totalesImpresiones.margen)}</p>
+          </div>
+          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Factibilidad</p>
+            <p className="mt-1 text-base font-bold text-[var(--texto)]">{totalesImpresiones.gananciaVes < 0 ? "No rentable" : totalesImpresiones.totalVes === 0 ? "Sin datos" : "Rentable"}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">{totalesImpresiones.gananciaVes < 0 ? "El costo supera el ingreso" : "Según precios y costos configurados"}</p>
+          </div>
+        </div>
+        <div className="border-t border-[var(--borde)] px-4 py-3">
+          <p className="mb-2 text-xs font-semibold text-[var(--texto-suave)]">Por tipo</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-sm">
+              <div>
+                <p className="font-medium text-[var(--texto)]">Blanco y negro</p>
+                <p className="text-[10px] text-[var(--texto-suave)]">{totalesImpresiones.bn.cantidad} páginas</p>
+              </div>
+              <div className="text-right">
+                <p className="font-semibold text-[var(--texto)]">{formatearMonto(totalesImpresiones.bn.totalUsd, totalesImpresiones.bn.totalVes, moneda)}</p>
+                <p className="text-[10px] text-[var(--texto-suave)]">Ganancia {formatearMonto(totalesImpresiones.bn.gananciaUsd, totalesImpresiones.bn.gananciaVes, moneda)}</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-sm">
+              <div>
+                <p className="font-medium text-[var(--texto)]">Color</p>
+                <p className="text-[10px] text-[var(--texto-suave)]">{totalesImpresiones.color.cantidad} páginas</p>
+              </div>
+              <div className="text-right">
+                <p className="font-semibold text-[var(--texto)]">{formatearMonto(totalesImpresiones.color.totalUsd, totalesImpresiones.color.totalVes, moneda)}</p>
+                <p className="text-[10px] text-[var(--texto-suave)]">Ganancia {formatearMonto(totalesImpresiones.color.gananciaUsd, totalesImpresiones.color.gananciaVes, moneda)}</p>
+              </div>
+            </div>
+          </div>
+        </div>
       </Tarjeta>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">

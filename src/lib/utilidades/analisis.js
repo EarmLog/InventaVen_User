@@ -474,6 +474,16 @@ export function rankingProductos(ventas = [], criterio = "unidades", moneda = "V
     .sort((a, b) => b.valor - a.valor);
 }
 
+export function rankingProductosMenosVendidos(
+  ventas = [],
+  criterio = "unidades",
+  moneda = "VES",
+  limite = 10
+) {
+  const ranking = rankingProductos(ventas, criterio, moneda);
+  return [...ranking].reverse().slice(0, limite);
+}
+
 export function agruparPorHoraDia(ventas = []) {
   const matriz = Array.from({ length: 7 }, () =>
     Array.from({ length: 24 }, () => ({
