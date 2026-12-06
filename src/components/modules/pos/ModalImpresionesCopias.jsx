@@ -8,13 +8,9 @@ import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
 import { useTasa } from "@/context/TasaContext";
 import { useSesion } from "@/context/SesionContext";
-import { formatearUsd, formatearVes, limpiarNumero, redondear } from "@/lib/utilidades/formato";
+import { formatearUsd, formatearVes } from "@/lib/utilidades/formato";
 import { calcularImpresion } from "@/lib/utilidades/impresiones";
-import {
-  guardarConfigImpresiones,
-  obtenerConfigImpresiones,
-  registrarImpresion,
-} from "@/lib/db/impresiones";
+import { obtenerConfigImpresiones, registrarImpresion } from "@/lib/db/impresiones";
 
 const MODOS = [
   { valor: "bn", etiqueta: "Blanco y negro" },
@@ -29,60 +25,26 @@ export default function ModalImpresionesCopias({
 }) {
   const { tasa } = useTasa();
   const { perfil } = useSesion();
-  const [config, setConfig] = useState({
-    precioBn: 0,
-    precioColor: 0,
-    costoHoja: 0,
-    costoTintaBn: 0,
-    costoTintaColor: 0,
-    stockHojas: 0,
-  });
+  const [config, setConfig] = useState(null);
   const [modo, setModo] = useState("bn");
   const [cantidad, setCantidad] = useState("1");
   const [notas, setNotas] = useState("");
-  const [guardandoConfig, setGuardandoConfig] = useState(false);
   const [registrando, setRegistrando] = useState(false);
 
   const esCopia = tipo === "copia";
-  const titulo = esCopia ? "Copias / Papelería" : "Impresiones";
-  const descripcion = esCopia
-    ? "Registra copias, configura precios y controla costos de hojas/tinta."
-    : "Registra impresiones, configura precios y controla costos de hojas/tinta.";
+  const titulo = esCopia ? "Cobrar copias" : "Cobrar impresiones";
 
   useEffect(() => {
     if (!abierto) return;
-    obtenerConfigImpresiones()
-      .then((data) => setConfig(data))
-      .catch(() => {});
+    obtenerConfigImpresiones().then(setConfig).catch(() => {});
+    setCantidad("1");
+    setNotas("");
   }, [abierto]);
 
   const calculo = useMemo(
-    () =>
-      calcularImpresion({
-        modo,
-        cantidad,
-        config,
-        tasaUsd: Number(tasa) || 0,
-      }),
+    () => calcularImpresion({ modo, cantidad, config: config || {}, tasaUsd: Number(tasa) || 0 }),
     [modo, cantidad, config, tasa]
   );
-
-  function actualizarConfig(campo, valor) {
-    setConfig((prev) => ({ ...prev, [campo]: Math.max(0, limpiarNumero(valor, 0)) }));
-  }
-
-  async function guardarConfig() {
-    setGuardandoConfig(true);
-    try {
-      const guardada = await guardarConfigImpresiones(config);
-      setConfig(guardada);
-      toast.success("Configuración de impresiones guardada.");
-    } catch (error) {
-      toast.error(error?.message || "No se pudo guardar la configuración.");
-    } finally {
-      setGuardandoConfig(false);
-    }
-  }
 
   async function registrar() {
     setRegistrando(true);
@@ -99,9 +61,8 @@ export default function ModalImpresionesCopias({
       toast.success(`${esCopia ? "Copia" : "Impresión"} registrada.`);
       setCantidad("1");
       setNotas("");
-      const nuevaConfig = await obtenerConfigImpresiones();
-      setConfig(nuevaConfig);
       onRegistrada?.(registro);
+      onCerrar?.();
     } catch (error) {
       toast.error(error?.message || "No se pudo registrar.");
     } finally {
@@ -110,7 +71,7 @@ export default function ModalImpresionesCopias({
   }
 
   return (
-    <Modal abierto={abierto} onCerrar={onCerrar} titulo={titulo} descripcion={descripcion} ancho="lg">
+    <Modal abierto={abierto} onCerrar={onCerrar} titulo={titulo} descripcion="Indica el tipo y la cantidad. El precio se toma de la configuración de inventario." ancho="md">
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -123,69 +84,21 @@ export default function ModalImpresionesCopias({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-[var(--texto-suave)]">Cantidad de páginas</label>
-            <Entrada
-              type="number"
-              min="1"
-              step="1"
-              value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
-              placeholder="Ej: 1"
-            />
+            <Entrada type="number" min="1" step="1" value={cantidad} onChange={(e) => setCantidad(e.target.value)} placeholder="Ej: 1" />
           </div>
         </div>
 
         <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Precios y costos (Bs.)</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio por página B/N</label>
-              <Entrada type="number" min="0" step="0.01" value={config.precioBn} onChange={(e) => actualizarConfig("precioBn", e.target.value)} />
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Total a cobrar</p>
+              <p className="mt-1 text-2xl font-bold text-[var(--texto)]">{formatearVes(calculo.totalVes)}</p>
+              <p className="text-xs text-[var(--texto-suave)]">{formatearUsd(calculo.totalUsd)}</p>
             </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio por página Color</label>
-              <Entrada type="number" min="0" step="0.01" value={config.precioColor} onChange={(e) => actualizarConfig("precioColor", e.target.value)} />
+            <div className="text-right text-xs text-[var(--texto-suave)]">
+              <p>Precio unit.: {formatearVes(calculo.precioUnitarioVes)}</p>
+              <p>Hojas disponibles: {Math.max(0, Number(config?.stockHojas || 0))}</p>
             </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Costo hoja (por página)</label>
-              <Entrada type="number" min="0" step="0.01" value={config.costoHoja} onChange={(e) => actualizarConfig("costoHoja", e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Costo tinta B/N (por página)</label>
-              <Entrada type="number" min="0" step="0.01" value={config.costoTintaBn} onChange={(e) => actualizarConfig("costoTintaBn", e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Costo tinta Color (por página)</label>
-              <Entrada type="number" min="0" step="0.01" value={config.costoTintaColor} onChange={(e) => actualizarConfig("costoTintaColor", e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Stock de hojas disponible</label>
-              <Entrada type="number" min="0" step="1" value={config.stockHojas} onChange={(e) => actualizarConfig("stockHojas", e.target.value)} />
-            </div>
-          </div>
-          <div className="mt-3 flex justify-end">
-            <Boton variante="secundario" onClick={guardarConfig} cargando={guardandoConfig}>
-              Guardar configuración
-            </Boton>
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie)] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Total a cobrar</p>
-            <p className="mt-1 text-lg font-bold">{formatearVes(calculo.totalVes)}</p>
-            <p className="text-[10px] text-[var(--texto-tenue)]">{formatearUsd(calculo.totalUsd)}</p>
-          </div>
-          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie)] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Costo estimado</p>
-            <p className="mt-1 text-lg font-bold">{formatearVes(calculo.costoTotalVes)}</p>
-            <p className="text-[10px] text-[var(--texto-tenue)]">Hojas + tinta</p>
-          </div>
-          <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie)] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Ganancia estimada</p>
-            <p className={`mt-1 text-lg font-bold ${calculo.gananciaVes < 0 ? "text-[var(--peligro)]" : "text-[var(--primario)]"}`}>
-              {formatearVes(calculo.gananciaVes)}
-            </p>
-            <p className="text-[10px] text-[var(--texto-tenue)]">Margen {redondear(calculo.margen, 1)}%</p>
           </div>
         </div>
 
@@ -197,7 +110,7 @@ export default function ModalImpresionesCopias({
         <div className="flex justify-end gap-2">
           <Boton variante="secundario" onClick={onCerrar}>Cancelar</Boton>
           <Boton onClick={registrar} cargando={registrando} disabled={calculo.cantidad <= 0 || calculo.totalVes <= 0}>
-            Registrar {esCopia ? "copia" : "impresión"}
+            Cobrar {formatearVes(calculo.totalVes)}
           </Boton>
         </div>
       </div>

@@ -168,6 +168,7 @@ export async function leerDatosLocales() {
     operadoresRecarga,
     montosRecarga,
     recargas,
+    impresiones,
   ] = await Promise.all([
     db.productos.toArray(),
     db.ventas.toArray(),
@@ -187,6 +188,7 @@ export async function leerDatosLocales() {
     db.operadoresRecarga.toArray(),
     db.montosRecarga.toArray(),
     db.recargas.toArray(),
+    db.impresiones.toArray(),
   ]);
   const ajustes = ajustesFilas.reduce((acumulado, fila) => {
     acumulado[fila.clave] = fila.valor;
@@ -220,6 +222,7 @@ export async function leerDatosLocales() {
     operadoresRecarga,
     montosRecarga,
     recargas,
+    impresiones,
   };
 }
 
@@ -250,6 +253,7 @@ export async function generarRespaldoZip(datosEntrada = null) {
         operadoresRecarga: datosEntrada.operadoresRecarga || [],
         montosRecarga: datosEntrada.montosRecarga || [],
         recargas: datosEntrada.recargas || [],
+        impresiones: datosEntrada.impresiones || [],
       }
     : await leerDatosLocales();
 
@@ -272,6 +276,7 @@ export async function generarRespaldoZip(datosEntrada = null) {
     operadoresRecarga,
     montosRecarga,
     recargas,
+    impresiones,
   } = datos;
 
   const libros = {
@@ -668,6 +673,7 @@ export async function cargarDatosDesdeZip(archivoZip) {
       operadoresRecarga: arreglo(datos.operadoresRecarga),
       montosRecarga: arreglo(datos.montosRecarga),
       recargas: arreglo(datos.recargas),
+      impresiones: arreglo(datos.impresiones),
     };
   }
 
@@ -726,6 +732,7 @@ export async function cargarDatosDesdeZip(archivoZip) {
     operadoresRecarga: [],
     montosRecarga: [],
     recargas: [],
+    impresiones: [],
   };
 }
 
@@ -811,6 +818,7 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
     db.operadoresRecarga,
     db.montosRecarga,
     db.recargas,
+    db.impresiones,
     async () => {
       if (reemplazar) {
         await Promise.all([
@@ -832,6 +840,7 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
           db.operadoresRecarga.clear(),
           db.montosRecarga.clear(),
           db.recargas.clear(),
+          db.impresiones.clear(),
         ]);
       }
 
@@ -858,6 +867,7 @@ export async function restaurarRespaldo(archivo, { reemplazar = true } = {}) {
         await db.montosRecarga.bulkPut(datos.montosRecarga);
       }
       if (datos.recargas.length) await db.recargas.bulkPut(datos.recargas);
+      if (datos.impresiones?.length) await db.impresiones.bulkPut(datos.impresiones);
       const ajustes = Object.entries(datos.ajustes || {}).map(([clave, valor]) => ({
         clave,
         valor,

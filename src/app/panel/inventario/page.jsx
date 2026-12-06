@@ -34,6 +34,9 @@ import ModalEliminar from "@/components/modules/inventario/ModalEliminar";
 import ModalDetalleProducto from "@/components/modules/inventario/ModalDetalleProducto";
 import ModalEscanerCamara from "@/components/ui/ModalEscanerCamara";
 import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
+import ModalConfigPapeleria from "@/components/modules/inventario/ModalConfigPapeleria";
+import ConfiguracionRecargas from "@/components/modules/configuracion/ConfiguracionRecargas";
+import Modal from "@/components/ui/Modal";
 import { calcularGanancia, etiquetaEmpaque } from "@/lib/utilidades/precios";
 import {
   buscarPorCodigo,
@@ -102,6 +105,8 @@ export default function PaginaInventario() {
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
   const [detalleMetrica, setDetalleMetrica] = useState(null);
+  const [modalPapeleria, setModalPapeleria] = useState(false);
+  const [modalRecargasConfig, setModalRecargasConfig] = useState(false);
 
   const categorias = useMemo(
     () => [...new Set(productos.map((producto) => producto.categoria).filter(Boolean))].sort(),
@@ -215,10 +220,20 @@ export default function PaginaInventario() {
             Productos, variantes, bultos, ofertas y stock en un solo lugar.
           </p>
         </div>
-        <Boton onClick={abrirNuevo}>
-          <Plus className="h-4 w-4" />
-          Registrar producto
-        </Boton>
+        <div className="flex flex-wrap gap-2">
+          <Boton variante="secundario" onClick={() => setModalPapeleria(true)}>
+            <PackageOpen className="h-4 w-4" />
+            Papelería/Impresiones
+          </Boton>
+          <Boton variante="secundario" onClick={() => setModalRecargasConfig(true)}>
+            <RefreshCw className="h-4 w-4" />
+            Recargas
+          </Boton>
+          <Boton onClick={abrirNuevo}>
+            <Plus className="h-4 w-4" />
+            Registrar producto
+          </Boton>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -737,6 +752,10 @@ export default function PaginaInventario() {
         resumen={detalleMetrica?.resumen || []}
         detalles={detalleMetrica?.detalles || []}
       />
+      <ModalConfigPapeleria abierto={modalPapeleria} onCerrar={() => setModalPapeleria(false)} />
+      <Modal abierto={modalRecargasConfig} onCerrar={() => setModalRecargasConfig(false)} titulo="Configuración de recargas" descripcion="Configura operadores, montos y comisión. Se guarda localmente y se sincroniza." ancho="lg">
+        <ConfiguracionRecargas />
+      </Modal>
     </div>
   );
 }

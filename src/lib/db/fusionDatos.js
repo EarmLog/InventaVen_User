@@ -12,6 +12,7 @@ const TABLAS_NEGOCIO = [
   "abonos",
   "imagenesProducto",
   "recargas",
+  "impresiones",
 ];
 
 const NOMBRES_SECUENCIAS = ["productos", "ventas", "facturas", "deudas", "recargas"];
@@ -64,6 +65,7 @@ function normalizarSnapshot(datos) {
     operadoresRecarga: arreglo(datos?.operadoresRecarga),
     montosRecarga: arreglo(datos?.montosRecarga),
     recargas: arreglo(datos?.recargas),
+    impresiones: arreglo(datos?.impresiones),
   };
 }
 
@@ -570,6 +572,7 @@ export function fusionarDatos({
     "creadoEn",
   ]);
   const montosRecarga = fusionarTabla("montosRecarga", ["actualizadoEn"]);
+  const impresiones = fusionarTabla("impresiones", ["creadoEn", "fecha"]);
   const deudasBase = fusionarTabla("deudas", [
     "actualizadoEn",
     "creadoEn",
@@ -723,6 +726,7 @@ export function fusionarDatos({
     operadoresRecarga,
     montosRecarga,
     recargas,
+    impresiones,
   };
 
   resumenTablas.ajustes = ajustes.resumen;
@@ -740,6 +744,7 @@ export function fusionarDatos({
   totales.operadoresRecarga = operadoresRecarga.length;
   totales.montosRecarga = montosRecarga.length;
   totales.recargas = recargas.length;
+  totales.impresiones = impresiones.length;
   totales.ventas = ventas.length;
 
   const tablas = Object.values(resumenTablas);

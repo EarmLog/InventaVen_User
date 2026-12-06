@@ -71,6 +71,7 @@ async function aplicarDatosLocales(datos) {
     [db.operadoresRecarga, datos.operadoresRecarga],
     [db.montosRecarga, datos.montosRecarga],
     [db.recargas, datos.recargas],
+    [db.impresiones, datos.impresiones],
   ];
 
   await db.transaction(
@@ -93,6 +94,7 @@ async function aplicarDatosLocales(datos) {
     db.operadoresRecarga,
     db.montosRecarga,
     db.recargas,
+    db.impresiones,
     async () => {
       for (const [tabla, registros] of tablas) {
         await tabla.clear();
