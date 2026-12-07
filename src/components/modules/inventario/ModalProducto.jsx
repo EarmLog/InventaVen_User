@@ -34,6 +34,7 @@ import {
   etiquetaEmpaque,
 } from "@/lib/utilidades/precios";
 import {
+  formatearNumero,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
