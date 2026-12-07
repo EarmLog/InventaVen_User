@@ -55,7 +55,11 @@ export async function POST(request) {
     const datos = await respuesta.json().catch(() => ({}));
     if (!respuesta.ok) {
       return NextResponse.json(
-        { error: datos?.error_description || datos?.error || "No se pudo generar el token de impersonación." },
+        {
+          error: datos?.error_description || datos?.error || "No se pudo generar el token de impersonación.",
+          status: respuesta.status,
+          detalle: datos,
+        },
         { status: 500, headers: CORS }
       );
     }
