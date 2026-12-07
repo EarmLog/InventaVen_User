@@ -19,6 +19,7 @@ import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import InterruptorConexion from "@/components/ui/InterruptorConexion";
+import InterruptorAccesibilidad from "@/components/ui/InterruptorAccesibilidad";
 import { formatearFechaHora, formatearVes } from "@/lib/utilidades/formato";
 
 const TITULOS = {
@@ -122,6 +123,7 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
         </button>
 
         <InterruptorConexion />
+        <InterruptorAccesibilidad />
 
         <div
           className={[

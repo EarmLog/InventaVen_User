@@ -675,6 +675,35 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                   </Campo>
                 </div>
 
+                <div className="mt-3">
+                  <p className="mb-1 text-[11px] font-semibold text-[var(--texto-suave)]">Ganancia rápida %:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[5, 10, 15, 20, 25, 30, 35, 40, 50].map((pct) => {
+                      const esSeleccionado = modoGanancia === "porcentaje" && Number(formulario.gananciaPct) === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => {
+                            if (modoGanancia !== "porcentaje") {
+                              setFormulario((prev) => ({ ...prev, modoGanancia: "porcentaje" }));
+                            }
+                            cambiarGananciaPct(String(pct));
+                          }}
+                          className={[
+                            "rounded-lg px-2.5 py-1 text-xs font-semibold transition border",
+                            esSeleccionado
+                              ? "border-[var(--primario)] bg-[var(--primario)] text-white shadow-sm"
+                              : "border-[var(--borde)] bg-[var(--superficie-2)] text-[var(--texto)] hover:border-[var(--primario)]/50 hover:bg-[var(--primario-suave)] hover:text-[var(--primario)]",
+                          ].join(" ")}
+                        >
+                          +{pct}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="mt-2 flex items-center justify-between rounded-lg bg-[var(--superficie-2)] px-3 py-2 text-xs">
                   <span className="text-[var(--texto-suave)]">Equivalente venta</span>
                   <span className="font-semibold">{formatearVes(venta.ves)} · {formatearUsd(venta.usd)}</span>

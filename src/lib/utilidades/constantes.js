@@ -179,6 +179,7 @@ export const CLAVES_AJUSTES = {
   TIENDA_HORA_APERTURA: "tiendaHoraApertura",
   TIENDA_HORA_CIERRE: "tiendaHoraCierre",
   TIENDA_MOSTRAR_STOCK: "tiendaMostrarStock",
+  MODO_ACCESIBLE: "modoAccesible",
 };
 
 export const CLAVES_CONFIGURACION_NUBE = [

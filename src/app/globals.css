@@ -65,6 +65,79 @@ html {
   background: var(--fondo);
 }
 
+html.modo-accesible {
+  font-size: 118%;
+}
+
+html.modo-accesible button,
+html.modo-accesible input,
+html.modo-accesible select,
+html.modo-accesible textarea {
+  font-weight: 600;
+}
+
+html.modo-accesible .text-\[8px\],
+html.modo-accesible .text-\[9px\] {
+  font-size: 0.75rem !important;
+}
+
+html.modo-accesible .text-\[10px\] {
+  font-size: 0.85rem !important;
+}
+
+html.modo-accesible .text-\[11px\] {
+  font-size: 0.9rem !important;
+}
+
+html.modo-accesible .text-\[12px\],
+html.modo-accesible .text-\[13px\] {
+  font-size: 1rem !important;
+}
+
+html.modo-accesible .text-\[15px\] {
+  font-size: 1.15rem !important;
+}
+
+html.modo-accesible .text-xs {
+  font-size: 0.95rem !important;
+  line-height: 1.35rem !important;
+}
+
+html.modo-accesible .text-sm {
+  font-size: 1.05rem !important;
+  line-height: 1.5rem !important;
+}
+
+html.modo-accesible .text-base {
+  font-size: 1.2rem !important;
+  line-height: 1.65rem !important;
+}
+
+html.modo-accesible .text-lg {
+  font-size: 1.35rem !important;
+  line-height: 1.8rem !important;
+}
+
+html.modo-accesible .text-xl {
+  font-size: 1.55rem !important;
+  line-height: 2rem !important;
+}
+
+html.modo-accesible .text-2xl {
+  font-size: 1.85rem !important;
+  line-height: 2.25rem !important;
+}
+
+html.modo-accesible .text-3xl {
+  font-size: 2.2rem !important;
+  line-height: 2.5rem !important;
+}
+
+html.modo-accesible .text-4xl {
+  font-size: 2.7rem !important;
+  line-height: 3rem !important;
+}
+
 body {
   min-height: 100vh;
   background-color: var(--fondo);
