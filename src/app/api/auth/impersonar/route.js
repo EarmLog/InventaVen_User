@@ -41,33 +41,38 @@ export async function POST(request) {
       return NextResponse.json({ error: "Se requiere userId." }, { status: 400, headers: CORS });
     }
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || serviceKey;
-    const respuesta = await fetch(`${url}/auth/v1/admin/users/${userId}/impersonate`, {
-      method: "POST",
-      headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({}),
+    const { data: usuarioObjetivo, error: errorUsuario } = await cliente.auth.admin.getUserById(userId);
+    const emailObjetivo = usuarioObjetivo?.user?.email;
+    if (errorUsuario || !emailObjetivo) {
+      return NextResponse.json(
+        { error: "No se encontró el usuario a impersonar.", detalle: errorUsuario?.message || null },
+        { status: 404, headers: CORS }
+      );
+    }
+
+    const { data: enlace, error: errorEnlace } = await cliente.auth.admin.generateLink({
+      type: "magiclink",
+      email: emailObjetivo,
     });
-    const datos = await respuesta.json().catch(() => ({}));
-    if (!respuesta.ok) {
+    const tokenHash = enlace?.properties?.hashed_token;
+    const actionLink = enlace?.properties?.action_link || null;
+    if (errorEnlace || !tokenHash) {
       return NextResponse.json(
         {
-          error: datos?.error_description || datos?.error || "No se pudo generar el token de impersonación.",
-          status: respuesta.status,
-          detalle: datos,
+          error: "No se pudo generar el acceso de impersonación.",
+          detalle: errorEnlace?.message || null,
         },
         { status: 500, headers: CORS }
       );
     }
+
     return NextResponse.json(
       {
-        token: datos?.impersonation?.token || datos?.token || null,
-        user: datos?.impersonation?.user || datos?.user || null,
+        token_hash: tokenHash,
+        type: "magiclink",
+        action_link: actionLink,
+        email: emailObjetivo,
+        user: { id: usuarioObjetivo.user.id, email: emailObjetivo },
       },
       { status: 200, headers: CORS }
     );

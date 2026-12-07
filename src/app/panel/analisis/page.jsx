@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   ArrowDownRight,
@@ -43,7 +43,7 @@ import {
   GraficoProductos,
   MapaCalorHorarios,
 } from "@/components/modules/analisis/Graficos";
-import { TIPOS_PAGO } from "@/lib/utilidades/constantes";
+import { CLAVES_AJUSTES, TIPOS_PAGO } from "@/lib/utilidades/constantes";
 import {
   agruparPorCategoria,
   agruparPorHoraDia,
@@ -234,6 +234,11 @@ export default function PaginaAnalisis() {
     useLiveQuery(() => (db ? db.recargas.toArray() : []), [], []) || [];
   const impresiones =
     useLiveQuery(() => (db ? db.impresiones.toArray() : []), [], []) || [];
+  const ajusteIvaGlobal = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
+    [],
+    null
+  );
   const [desde, setDesde] = useState(() =>
     fechaParaInput(inicioDeMes(new Date()))
   );
@@ -246,7 +251,18 @@ export default function PaginaAnalisis() {
   const [granularidad, setGranularidad] = useState("auto");
   const [criterioProductos, setCriterioProductos] = useState("unidades");
   const [detalleMetrica, setDetalleMetrica] = useState(null);
-  const [incluirIvaExport, setIncluirIvaExport] = useState(true);
+  const [incluirIvaExportManual, setIncluirIvaExportManual] = useState(null);
+  const incluirIvaExport =
+    incluirIvaExportManual ??
+    (ajusteIvaGlobal ? ajusteIvaGlobal.valor === true : false);
+  const sincronizoIvaDesdeConfig = useRef(false);
+  const ajusteIvaCargado = ajusteIvaGlobal !== null;
+  useEffect(() => {
+    if (ajusteIvaCargado && !sincronizoIvaDesdeConfig.current) {
+      sincronizoIvaDesdeConfig.current = true;
+      setIncluirIvaExportManual(ajusteIvaGlobal.valor === true);
+    }
+  }, [ajusteIvaCargado, ajusteIvaGlobal]);
 
   const esUsd = moneda === "USD";
 
@@ -823,7 +839,7 @@ export default function PaginaAnalisis() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 rounded-xl border border-[var(--borde-suave)] bg-[var(--fondo-tarjeta)] px-3 py-2 text-xs text-[var(--texto-secundario)]">
-            <input type="checkbox" checked={incluirIvaExport} onChange={(e) => setIncluirIvaExport(e.target.checked)} />
+            <input type="checkbox" checked={incluirIvaExport} onChange={(e) => setIncluirIvaExportManual(e.target.checked)} />
             Incluir IVA en exportación
           </label>
           <div className="inline-flex rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-0.5">
