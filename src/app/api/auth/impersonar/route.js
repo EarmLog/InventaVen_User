@@ -43,10 +43,11 @@ export async function POST(request) {
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || serviceKey;
     const respuesta = await fetch(`${url}/auth/v1/admin/users/${userId}/impersonate`, {
       method: "POST",
       headers: {
-        apikey: serviceKey,
+        apikey: anonKey,
         Authorization: `Bearer ${serviceKey}`,
         "Content-Type": "application/json",
       },
