@@ -502,7 +502,7 @@ export default function PaginaPOS() {
               />
             </Tarjeta>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
+            <div className="pos-grid-productos grid grid-cols-2 gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4">
               {filtrados.map((producto) => {
                 const stock = Number(producto.stock) || 0;
                 const agotado = stock <= 0;
@@ -526,7 +526,7 @@ export default function PaginaPOS() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="line-clamp-2 text-xs font-bold leading-snug">
+                        <p className="dato-producto line-clamp-2 text-xs font-bold leading-snug">
                           {producto.nombre}
                         </p>
                         <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--texto-tenue)]">
@@ -561,7 +561,7 @@ export default function PaginaPOS() {
                     </div>
 
                     <div className="mt-auto pt-2.5">
-                      <p className="text-base font-bold tracking-tight">
+                      <p className="dato-precio text-base font-bold tracking-tight">
                         {formatearVes(precio.ves)}
                       </p>
                       <div className="flex items-center justify-between gap-1">
