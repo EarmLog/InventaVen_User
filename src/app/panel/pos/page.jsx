@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertTriangle,
@@ -38,7 +38,7 @@ import ModalRecargas from "@/components/modules/pos/ModalRecargas";
 import ModalImpresionesCopias from "@/components/modules/pos/ModalImpresionesCopias";
 import ModalEscaneoTicket from "@/components/modules/pos/ModalEscaneoTicket";
 import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
-import { PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
+import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
   calcularDescuentoOferta,
   etiquetaEmpaque,
@@ -69,7 +69,10 @@ export default function PaginaPOS() {
   const [cobrando, setCobrando] = useState(false);
   const [carritoMovil, setCarritoMovil] = useState(false);
   const [factura, setFactura] = useState(null);
-  const [aplicarIva, setAplicarIva] = useState(true);
+  const ajusteIva = useLiveQuery(() => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null), [], null);
+  const ivaActivo = ajusteIva ? ajusteIva.valor === true : false;
+  const [aplicarIva, setAplicarIva] = useState(false);
+  useEffect(() => { if (!ivaActivo) setAplicarIva(false); }, [ivaActivo]);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
   const [recargasAbierto, setRecargasAbierto] = useState(false);
@@ -145,10 +148,11 @@ export default function PaginaPOS() {
     const baseVes = redondear(
       lineas.reduce((total, linea) => total + linea.totalVes, 0)
     );
-    const ivaUsd = aplicarIva
+    const ivaHabilitado = ivaActivo && aplicarIva;
+    const ivaUsd = ivaHabilitado
       ? redondear((baseUsd * PORCENTAJE_IVA) / 100)
       : 0;
-    const ivaVes = aplicarIva
+    const ivaVes = ivaHabilitado
       ? redondear((baseVes * PORCENTAJE_IVA) / 100)
       : 0;
 
@@ -161,11 +165,11 @@ export default function PaginaPOS() {
       baseVes,
       ivaUsd,
       ivaVes,
-      porcentajeIva: aplicarIva ? PORCENTAJE_IVA : 0,
+      porcentajeIva: ivaHabilitado ? PORCENTAJE_IVA : 0,
       totalUsd: redondear(baseUsd + ivaUsd),
       totalVes: redondear(baseVes + ivaVes),
     };
-  }, [lineas, aplicarIva]);
+  }, [lineas, aplicarIva, ivaActivo]);
 
   const unidades = lineas.reduce((total, linea) => total + linea.cantidad, 0);
 
@@ -670,7 +674,8 @@ export default function PaginaPOS() {
         }))}
         totales={totales}
         tasa={tasa}
-        aplicarIva={aplicarIva}
+        aplicarIva={ivaActivo && aplicarIva}
+        ivaActivo={ivaActivo}
         porcentajeIva={PORCENTAJE_IVA}
         onCambiarIva={setAplicarIva}
         onCerrar={() => setCobrando(false)}

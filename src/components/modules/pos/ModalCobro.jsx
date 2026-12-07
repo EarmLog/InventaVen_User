@@ -42,6 +42,7 @@ export default function ModalCobro({
   tasa,
   aplicarIva,
   porcentajeIva,
+  ivaActivo = true,
   onCambiarIva,
   onCerrar,
   onVenta,
@@ -279,10 +280,10 @@ export default function ModalCobro({
 
         <div className="rounded-2xl border border-[var(--borde)] px-4 py-3">
           <Interruptor
-            activo={aplicarIva}
-            onCambio={onCambiarIva}
-            etiqueta={`Aplicar IVA (${porcentajeIva}%)`}
-            descripcion="Se suma automáticamente al total antes de confirmar el cobro."
+            activo={Boolean(aplicarIva) && ivaActivo !== false}
+            onCambio={(v)=> { if (ivaActivo === false) return; onCambiarIva(v); }}
+            etiqueta={ivaActivo === false ? "IVA desactivado en configuración" : `Aplicar IVA (${porcentajeIva}%)`}
+            descripcion={ivaActivo === false ? "Actívalo en Configuración > Facturación e IVA si lo necesitas." : "Se suma automáticamente al total antes de confirmar el cobro."}
           />
         </div>
 

@@ -246,6 +246,7 @@ export default function PaginaAnalisis() {
   const [granularidad, setGranularidad] = useState("auto");
   const [criterioProductos, setCriterioProductos] = useState("unidades");
   const [detalleMetrica, setDetalleMetrica] = useState(null);
+  const [incluirIvaExport, setIncluirIvaExport] = useState(true);
 
   const esUsd = moneda === "USD";
 
@@ -619,8 +620,8 @@ export default function PaginaAnalisis() {
       Cliente: venta.clienteNombre || "Consumidor final",
       "Base USD": redondear(baseUsd),
       "Descuento USD": redondear(venta.descuentoUsd),
-      "IVA USD": redondear(venta.ivaUsd),
-      "Total USD": redondear(venta.totalUsd),
+      "IVA USD": redondear(incluirIvaExport ? venta.ivaUsd : 0),
+      "Total USD": redondear(incluirIvaExport ? venta.totalUsd : ((Number(venta.baseUsd)||0) - (Number(venta.descuentoUsd)||0))),
       "Costo USD": redondear(venta.costoTotalUsd),
       "Ganancia USD": redondear(gananciaUsd),
       "Cargo punto USD": redondear(venta.cargoPuntoUsd),
@@ -628,7 +629,8 @@ export default function PaginaAnalisis() {
         gananciaUsd - (Number(venta.cargoPuntoUsd) || 0)
       ),
       "Margen %": baseUsd > 0 ? redondear((gananciaUsd / baseUsd) * 100, 1) : 0,
-      "Total VES": redondear(venta.totalVes),
+      "Total VES": redondear(incluirIvaExport ? venta.totalVes : ((Number(venta.baseVes)||0) - (Number(venta.descuentoVes)||0))),
+      "IVA VES": redondear(incluirIvaExport ? venta.ivaVes : 0),
       "Ganancia VES": redondear(gananciaUsd * tasa),
     };
   });
@@ -687,6 +689,7 @@ export default function PaginaAnalisis() {
       exportarAnalisisExcel({
         resumen: [
           ...resumenExportacion,
+          ["IVA incluido en exportación", incluirIvaExport ? "Sí" : "No"],
           ["Recargas (cantidad)", String(totalesRecargas.cantidad)],
           ["Recargas total VES", formatearVes(totalesRecargas.totalVes)],
           ["Recargas comisión VES", formatearVes(totalesRecargas.comisionVes)],
@@ -731,9 +734,10 @@ export default function PaginaAnalisis() {
       ]);
       exportarAnalisisPdf({
         titulo: "Análisis de ventas",
-        subtitulo: `Del ${desdeVisible} al ${hastaVisible}`,
+        subtitulo: `Del ${desdeVisible} al ${hastaVisible}${incluirIvaExport ? "" : " (sin IVA)"}`,
         resumen: [
           ...resumenExportacion.map((fila) => [fila.Indicador, fila.Valor]),
+          ["IVA incluido en exportación", incluirIvaExport ? "Sí" : "No"],
           ["Recargas (cantidad)", String(totalesRecargas.cantidad)],
           ["Recargas total", formatearVes(totalesRecargas.totalVes)],
           ["Recargas comisión", formatearVes(totalesRecargas.comisionVes)],
@@ -818,6 +822,10 @@ export default function PaginaAnalisis() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 rounded-xl border border-[var(--borde-suave)] bg-[var(--fondo-tarjeta)] px-3 py-2 text-xs text-[var(--texto-secundario)]">
+            <input type="checkbox" checked={incluirIvaExport} onChange={(e) => setIncluirIvaExport(e.target.checked)} />
+            Incluir IVA en exportación
+          </label>
           <div className="inline-flex rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-0.5">
             {MONEDAS_UI.map((opcion) => (
               <button

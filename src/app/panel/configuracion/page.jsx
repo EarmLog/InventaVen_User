@@ -19,6 +19,7 @@ import {
   Sun,
   Users,
   Wifi,
+  ReceiptText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db/baseDatos";
@@ -146,7 +147,12 @@ export default function PaginaConfiguracion() {
   const [metodoDeudaActivo, setMetodoDeudaActivo] = useState(false);
   const [actualizarSaldosDolar, setActualizarSaldosDolar] = useState(false);
   const [comisionCashea, setComisionCashea] = useState("0");
+  const [ivaActivo, setIvaActivo] = useState(false);
+  const [guardandoIva, setGuardandoIva] = useState(false);
   const [guardandoComision, setGuardandoComision] = useState(false);
+  const [comisionRecargas, setComisionRecargas] = useState("20");
+  const [cargoPunto, setCargoPunto] = useState("0");
+  const [guardandoComisiones, setGuardandoComisiones] = useState(false);
   const ajustesInicializados = useRef(false);
 
   useEffect(() => {
@@ -207,6 +213,9 @@ export default function PaginaConfiguracion() {
     setComisionCashea(
       String(Number(ajustes[CLAVES_AJUSTES.COMISION_CASHEA] ?? 0))
     );
+    setIvaActivo(ajustes[CLAVES_AJUSTES.IVA_ACTIVO] === true);
+    setComisionRecargas(String(Number(ajustes[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 20)));
+    setCargoPunto(String(Number(ajustes[CLAVES_AJUSTES.CARGO_PUNTO_PCT] ?? 0)));
   }, [ajustes]);
 
   function alternarSeccion(id) {
@@ -325,7 +334,7 @@ export default function PaginaConfiguracion() {
   async function guardarComisionCashea() {
     const valor = Number(String(comisionCashea).replace(",", "."));
     if (!Number.isFinite(valor) || valor < 0 || valor > 100) {
-      toast.error("La comisión Cashea debe estar entre 0 y 100%.");
+      toast.error("La comisión debe estar entre 0 y 100.");
       return;
     }
     setGuardandoComision(true);
@@ -333,12 +342,49 @@ export default function PaginaConfiguracion() {
       const comision = Math.round(valor * 100) / 100;
       await guardarAjuste(CLAVES_AJUSTES.COMISION_CASHEA, comision);
       setComisionCashea(String(comision));
-      window.dispatchEvent(new Event("inventaven-ajustes"));
+      await ejecutarCopiaAutomatica("cambio-config");
       toast.success(`Comisión Cashea guardada: ${comision}%.`);
     } catch (error) {
-      toast.error(error.message);
+      toast.error(error?.message || "No se pudo guardar la comisión.");
     } finally {
       setGuardandoComision(false);
+    }
+  }
+
+  async function guardarIvaActivo(activo) {
+    setGuardandoIva(true);
+    try {
+      await guardarAjuste(CLAVES_AJUSTES.IVA_ACTIVO, Boolean(activo));
+      setIvaActivo(Boolean(activo));
+      try { await actualizarPerfil({ ivaActivo: Boolean(activo) }); } catch (e) { /* se sincroniza luego */ }
+      await ejecutarCopiaAutomatica("cambio-config");
+      toast.success(activo ? "IVA activado." : "IVA desactivado. No se calculará en ventas.");
+    } catch (error) {
+      toast.error(error?.message || "No se pudo guardar la configuración de IVA.");
+    } finally {
+      setGuardandoIva(false);
+    }
+  }
+
+  async function guardarComisionesYCargos() {
+    const com = Number(String(comisionRecargas).replace(",", "."));
+    const cargo = Number(String(cargoPunto).replace(",", "."));
+    if (!Number.isFinite(com) || com < 0 || com > 100) { toast.error("La comisión de recargas debe estar entre 0 y 100."); return; }
+    if (!Number.isFinite(cargo) || cargo < 0 || cargo > 100) { toast.error("El cargo por punto debe estar entre 0 y 100."); return; }
+    setGuardandoComisiones(true);
+    try {
+      const comLimpia = Math.round(com * 100) / 100;
+      const cargoLimpio = Math.round(cargo * 100) / 100;
+      await guardarAjuste(CLAVES_AJUSTES.COMISION_RECARGAS_PCT, comLimpia);
+      await guardarAjuste(CLAVES_AJUSTES.CARGO_PUNTO_PCT, cargoLimpio);
+      setComisionRecargas(String(comLimpia));
+      setCargoPunto(String(cargoLimpio));
+      await ejecutarCopiaAutomatica("cambio-config");
+      toast.success("Comisiones y cargos guardados.");
+    } catch (error) {
+      toast.error(error?.message || "No se pudieron guardar las comisiones y cargos.");
+    } finally {
+      setGuardandoComisiones(false);
     }
   }
 
@@ -901,6 +947,46 @@ export default function PaginaConfiguracion() {
         </SeccionConfiguracion>
 
         <SeccionConfiguracion
+          id="comisiones"
+          abierto={seccionAbierta === "comisiones"}
+          onAlternar={() => alternarSeccion("comisiones")}
+          icono={ReceiptText}
+          titulo="Comisiones, cargos e IVA"
+          descripcion="IVA, comisión de recargas, cargo por punto y comisión Cashea."
+          tono="advertencia"
+        >
+          <div className="space-y-4">
+            <Interruptor
+              activo={ivaActivo}
+              etiqueta="Aplicar IVA (16%) en ventas"
+              descripcion={ivaActivo ? "El IVA se calculará en el cobro y se reflejará en tickets/reportes." : "El IVA está desactivado: no se calculará ni se cobrará en ninguna venta."}
+              onCambio={(valor) => guardarIvaActivo(valor)}
+              disabled={guardandoIva}
+            />
+            <p className="-mt-2 text-[11px] text-[var(--texto-suave)]">Esta preferencia se guarda en tu cuenta (Supabase) y en este dispositivo.</p>
+            <div className="border-t border-[var(--borde)] pt-4 grid gap-3 sm:grid-cols-2">
+              <Campo etiqueta="Comisión de recargas (%)" ayuda="Porcentaje que paga el operador sobre el monto base.">
+                <Entrada type="number" min="0" max="100" step="0.1" inputMode="decimal" value={comisionRecargas} onChange={(e) => setComisionRecargas(e.target.value)} />
+              </Campo>
+              <Campo etiqueta="Cargo por punto (%)" ayuda="Se aplica a ventas con Tarjeta/Punto o Biopago (gasto financiero del negocio).">
+                <Entrada type="number" min="0" max="100" step="0.1" inputMode="decimal" value={cargoPunto} onChange={(e) => setCargoPunto(e.target.value)} />
+              </Campo>
+            </div>
+            <div className="flex justify-end">
+              <Boton variante="secundario" onClick={guardarComisionesYCargos} cargando={guardandoComisiones}>Guardar comisiones y cargos</Boton>
+            </div>
+            <div className="border-t border-[var(--borde)] pt-4">
+              <Campo etiqueta="Comisión Cashea (%)" ayuda="Porcentaje aplicado a las ventas con origen Cashea.">
+                <div className="flex gap-2">
+                  <Entrada type="number" min="0" max="100" step="0.01" inputMode="decimal" value={comisionCashea} onChange={(e) => setComisionCashea(e.target.value)} />
+                  <Boton variante="secundario" onClick={guardarComisionCashea} cargando={guardandoComision} disabled={comisionCashea === ""}>Guardar</Boton>
+                </div>
+              </Campo>
+            </div>
+          </div>
+        </SeccionConfiguracion>
+
+        <SeccionConfiguracion
           id="tasa"
           abierto={seccionAbierta === "tasa"}
           onAlternar={alternarSeccion}
@@ -999,15 +1085,15 @@ export default function PaginaConfiguracion() {
           </p>
         </SeccionConfiguracion>
 
-        <ConfiguracionRecargas />
+        <ConfiguracionRecargas abierta={seccionAbierta === "accesos-recargas"} onAlternar={() => alternarSeccion("accesos-recargas")} />
 
         <SeccionConfiguracion
           id="deudores"
           abierto={seccionAbierta === "deudores"}
           onAlternar={alternarSeccion}
           icono={Users}
-          titulo="Deudores y Cashea"
-          descripcion="Crédito en el POS, saldos y comisión de Cashea."
+          titulo="Deudores"
+          descripcion="Crédito en el POS y actualización de saldos por tasa."
           tono="advertencia"
         >
           <div className="space-y-4">
@@ -1023,32 +1109,6 @@ export default function PaginaConfiguracion() {
               etiqueta="Actualizar saldo de deudores con el dólar"
               descripcion="Cada cambio de tasa recalcula el saldo en bolívares desde el saldo en dólares."
             />
-            <div className="border-t border-[var(--borde)] pt-4">
-              <Campo
-                etiqueta="Comisión Cashea (%)"
-                ayuda="Porcentaje aplicado a las ventas con origen Cashea."
-              >
-                <div className="flex gap-2">
-                  <Entrada
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    inputMode="decimal"
-                    value={comisionCashea}
-                    onChange={(evento) => setComisionCashea(evento.target.value)}
-                  />
-                  <Boton
-                    variante="secundario"
-                    onClick={guardarComisionCashea}
-                    cargando={guardandoComision}
-                    disabled={comisionCashea === ""}
-                  >
-                    Guardar
-                  </Boton>
-                </div>
-              </Campo>
-            </div>
           </div>
         </SeccionConfiguracion>
 

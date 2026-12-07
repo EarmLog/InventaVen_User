@@ -45,6 +45,7 @@ function normalizarPerfil(perfil) {
     rif: perfil.rif || "",
     direccion: perfil.direccion || "",
     zonaPostal: perfil.zona_postal || "",
+    ivaActivo: perfil.iva_activo === true,
     rol: perfil.rol,
     fechaVencimiento: perfil.fecha_vencimiento,
     ultimoAcceso: perfil.ultimo_acceso,
@@ -166,6 +167,7 @@ export async function PATCH(request) {
       "negocioRegistrado"
     );
     const tieneSufijo = Object.prototype.hasOwnProperty.call(cuerpo, "sufijoLegal");
+    const tieneIvaActivo = Object.prototype.hasOwnProperty.call(cuerpo, "ivaActivo");
 
     let nombreBase = tieneNombre
       ? String(cuerpo.nombreNegocio ?? "")
@@ -189,6 +191,9 @@ export async function PATCH(request) {
     let zonaPostal = tieneZonaPostal
       ? limpiarTexto(cuerpo.zonaPostal, 20)
       : limpiarTexto(base.zona_postal, 20);
+    let ivaActivo = tieneIvaActivo
+      ? Boolean(cuerpo.ivaActivo)
+      : base.iva_activo === true;
 
     if (tieneNombre || tieneTipo || tieneRegistrado || tieneSufijo) {
       const errorNombre = validarNombreCuenta(nombreBase);
@@ -248,6 +253,7 @@ export async function PATCH(request) {
     if (tieneRif) actualizaciones.rif = rif || null;
     if (tieneDireccion) actualizaciones.direccion = direccion || null;
     if (tieneZonaPostal) actualizaciones.zona_postal = zonaPostal || null;
+    if (tieneIvaActivo) actualizaciones.iva_activo = Boolean(ivaActivo);
 
     let perfilActualizado = base;
     if (perfilActual) {
@@ -289,6 +295,7 @@ export async function PATCH(request) {
       rif: rif || "",
       direccion: direccion || "",
       zona_postal: zonaPostal || "",
+      iva_activo: Boolean(ivaActivo),
     };
     try {
       const { error: errorMetadata } = await cliente.auth.admin.updateUserById(

@@ -2,35 +2,26 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Plus, Smartphone, Wallet } from "lucide-react";
+import { Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db/baseDatos";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
 import Boton from "@/components/ui/Boton";
-import Campo from "@/components/ui/Campo";
 import Entrada from "@/components/ui/Entrada";
 import Etiqueta from "@/components/ui/Etiqueta";
-import Interruptor from "@/components/ui/Interruptor";
 import Alerta from "@/components/ui/Alerta";
 import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
+import { obtenerMontosRapidosPorOperador } from "@/lib/utilidades/recargas";
 import {
-  guardarComisionRecargasPct,
   guardarMontoRecarga,
-  guardarOperadorRecarga,
   listarMontosRecarga,
   listarOperadoresRecarga,
 } from "@/lib/db/recargas";
 import { guardarAjuste } from "@/lib/db/repositorios";
-import { formatearVes, limpiarNumero } from "@/lib/utilidades/formato";
 
-export default function ConfiguracionRecargas() {
-  const [abierta, setAbierta] = useState(false);
-  const [comision, setComision] = useState("");
-  const [cargoPunto, setCargoPunto] = useState("");
+export default function ConfiguracionRecargas({ abierta = false, onAlternar = () => {} }) {
+  const [montosPorOp, setMontosPorOp] = useState({});
   const [guardando, setGuardando] = useState(false);
-  const [nuevoOperador, setNuevoOperador] = useState("");
-  const [montosNuevos, setMontosNuevos] = useState({});
-  const [agregandoOperador, setAgregandoOperador] = useState(false);
 
   const ajustes =
     useLiveQuery(
@@ -45,8 +36,7 @@ export default function ConfiguracionRecargas() {
       [],
       {}
     ) || {};
-  const operadores =
-    useLiveQuery(() => listarOperadoresRecarga(), [], []) || [];
+  const operadores = useLiveQuery(() => listarOperadoresRecarga(), [], []) || [];
   const montos = useLiveQuery(() => listarMontosRecarga(), [], []) || [];
 
   const montosPorOperador = useMemo(() => {
@@ -58,240 +48,106 @@ export default function ConfiguracionRecargas() {
   }, [montos]);
 
   useEffect(() => {
-    setComision(String(Number(ajustes[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 20)));
-    setCargoPunto(String(Number(ajustes[CLAVES_AJUSTES.CARGO_PUNTO_PCT] ?? 0)));
-  }, [ajustes]);
+    const guardado = ajustes[CLAVES_AJUSTES.MONTOS_RAPIDOS_RECARGA_POR_OPERADOR];
+    const base = guardado && typeof guardado === "object" ? guardado : {};
+    const siguiente = {};
+    operadores.forEach((op) => {
+      const nombre = op.nombre || "";
+      const deAjuste = Array.isArray(base[nombre]) ? base[nombre] : null;
+      const deTabla = (montosPorOperador[op.id] || []).filter((m) => m.activo !== false).map((m) => Number(m.monto));
+      const fuente = (deAjuste && deAjuste.length ? deAjuste : (deTabla.length ? deTabla : obtenerMontosRapidosPorOperador(nombre)));
+      const slots = Array.from({ length: 9 }, (_, i) => (fuente[i] !== undefined && fuente[i] !== null ? String(fuente[i]) : ""));
+      siguiente[nombre] = slots;
+    });
+    if (operadores.length) setMontosPorOp((actual) => ({ ...siguiente, ...Object.keys(actual).length ? {} : {} , ...siguiente }));
+  }, [ajustes, operadores, montosPorOperador]);
 
-  async function guardarPorcentajes() {
+  function cambiarMonto(nombre, indice, valor) {
+    setMontosPorOp((actual) => {
+      const lista = Array.from({ length: 9 }, (_, i) => (actual[nombre]?.[i] ?? ""));
+      lista[indice] = valor;
+      return { ...actual, [nombre]: lista };
+    });
+  }
+
+  async function guardarAccesosRapidos() {
     setGuardando(true);
     try {
-      const comisionValor = await guardarComisionRecargasPct(comision);
-      const cargoValor = Math.min(100, Math.max(0, limpiarNumero(cargoPunto, 0)));
-      await guardarAjuste(CLAVES_AJUSTES.CARGO_PUNTO_PCT, cargoValor);
-      setComision(String(comisionValor));
-      setCargoPunto(String(cargoValor));
-      toast.success("Porcentajes de recargas y punto guardados.");
+      const limpio = {};
+      for (const op of operadores) {
+        const nombre = op.nombre || "";
+        const nums = (montosPorOp[nombre] || [])
+          .map((v) => Number(String(v).replace(",", ".")))
+          .filter((n) => Number.isFinite(n) && n > 0);
+        const unicos = [...new Set(nums)].slice(0, 9);
+        limpio[nombre] = unicos;
+        // sincronizar tabla de montos de recarga para que el POS use estos valores
+        const existentes = montosPorOperador[op.id] || [];
+        for (const n of unicos) {
+          const ya = existentes.find((r) => Number(r.monto) === n);
+          await guardarMontoRecarga({ ...(ya || {}), id: ya?.id, operadorId: op.id, monto: n, activo: true, orden: unicos.indexOf(n) + 1 });
+        }
+        for (const ex of existentes) {
+          if (!unicos.includes(Number(ex.monto))) {
+            await guardarMontoRecarga({ ...ex, activo: false });
+          }
+        }
+      }
+      await guardarAjuste(CLAVES_AJUSTES.MONTOS_RAPIDOS_RECARGA_POR_OPERADOR, limpio);
+      toast.success("Accesos rápidos de recargas guardados.");
     } catch (error) {
-      toast.error(error.message || "No se pudieron guardar los porcentajes.");
+      toast.error(error?.message || "No se pudieron guardar los accesos rápidos.");
     } finally {
       setGuardando(false);
     }
   }
 
-  async function alternarOperador(operador) {
-    try {
-      await guardarOperadorRecarga({
-        ...operador,
-        activo: operador.activo === false,
-      });
-    } catch (error) {
-      toast.error(error.message || "No se pudo actualizar el operador.");
-    }
-  }
-
-  async function agregarOperador() {
-    if (!nuevoOperador.trim()) return;
-    setAgregandoOperador(true);
-    try {
-      await guardarOperadorRecarga({
-        nombre: nuevoOperador,
-        activo: true,
-        orden: operadores.length + 1,
-      });
-      setNuevoOperador("");
-      toast.success("Operador agregado.");
-    } catch (error) {
-      toast.error(error.message || "No se pudo agregar el operador.");
-    } finally {
-      setAgregandoOperador(false);
-    }
-  }
-
-  async function alternarMonto(registro) {
-    try {
-      await guardarMontoRecarga({
-        ...registro,
-        activo: registro.activo === false,
-      });
-    } catch (error) {
-      toast.error(error.message || "No se pudo actualizar el monto.");
-    }
-  }
-
-  async function agregarMonto(operadorId) {
-    const valor = limpiarNumero(montosNuevos[operadorId], 0);
-    if (!valor) {
-      toast.error("Indica un monto mayor que cero.");
-      return;
-    }
-    try {
-      const existente = montos.find(
-        (registro) =>
-          registro.operadorId === operadorId &&
-          Number(registro.monto) === Number(valor)
-      );
-      await guardarMontoRecarga({
-        ...(existente || {}),
-        id: existente?.id,
-        operadorId,
-        monto: valor,
-        activo: true,
-        orden: existente?.orden || montosPorOperador[operadorId]?.length + 1 || 1,
-      });
-      setMontosNuevos((actual) => ({ ...actual, [operadorId]: "" }));
-      toast.success("Monto de recarga guardado.");
-    } catch (error) {
-      toast.error(error.message || "No se pudo guardar el monto.");
-    }
-  }
-
   return (
     <SeccionConfiguracion
-      id="recargas"
+      id="accesos-recargas"
       abierto={abierta}
-      onAlternar={() => setAbierta((actual) => !actual)}
-      icono={Wallet}
-      titulo="Recargas y cargo por punto"
-      descripcion="Comisión de recargas, operadores, montos y cargo financiero."
+      onAlternar={onAlternar}
+      icono={Smartphone}
+      titulo="Accesos rápidos de recargas"
+      descripcion="Configura hasta 9 montos rápidos por operador (solo desde aquí)."
       tono="info"
     >
       <div className="space-y-4">
         <Alerta tipo="info">
-          El cargo por punto se aplica a las ventas de productos y recargas pagadas con
-          Tarjeta / Punto o Biopago. El cliente paga el total y el negocio asume el cargo
-          como gasto financiero.
+          Estos montos aparecen como accesos rápidos al registrar una recarga. Puedes definir hasta 9 por operador.
         </Alerta>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Campo
-            etiqueta="Comisión de recargas (%)"
-            ayuda="Porcentaje que paga el operador sobre el monto base."
-          >
-            <Entrada
-              type="number"
-              min="0"
-              max="100"
-              step="0.1"
-              inputMode="decimal"
-              value={comision}
-              onChange={(evento) => setComision(evento.target.value)}
-            />
-          </Campo>
-          <Campo
-            etiqueta="Cargo por punto (%)"
-            ayuda="Se suma al total cobrado con Tarjeta / Punto o Biopago."
-          >
-            <Entrada
-              type="number"
-              min="0"
-              max="100"
-              step="0.1"
-              inputMode="decimal"
-              value={cargoPunto}
-              onChange={(evento) => setCargoPunto(evento.target.value)}
-            />
-          </Campo>
-        </div>
-        <Boton onClick={guardarPorcentajes} cargando={guardando}>
-          Guardar porcentajes
-        </Boton>
-
-        <div className="border-t border-[var(--borde)] pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-            Operadores
-          </p>
-          <div className="mt-2 flex gap-2">
-            <Entrada
-              value={nuevoOperador}
-              onChange={(evento) => setNuevoOperador(evento.target.value)}
-              placeholder="Nombre del operador"
-              maxLength={60}
-            />
-            <Boton
-              variante="secundario"
-              onClick={agregarOperador}
-              cargando={agregandoOperador}
-              disabled={!nuevoOperador.trim()}
-            >
-              <Plus className="h-4 w-4" />
-              Agregar
-            </Boton>
-          </div>
-
-          <div className="mt-3 space-y-3">
-            {operadores.map((operador) => (
-              <div
-                key={operador.id}
-                className="rounded-xl border border-[var(--borde)] p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Smartphone className="h-4 w-4 text-[var(--primario)]" />
-                    <p className="text-sm font-semibold">{operador.nombre}</p>
-                    <Etiqueta variante={operador.activo === false ? "neutra" : "exito"}>
-                      {operador.activo === false ? "Inactivo" : "Activo"}
-                    </Etiqueta>
-                  </div>
-                  <Boton
-                    variante="secundario"
-                    tamano="sm"
-                    onClick={() => alternarOperador(operador)}
-                  >
-                    {operador.activo === false ? "Activar" : "Desactivar"}
-                  </Boton>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {(montosPorOperador[operador.id] || []).map((registro) => (
-                    <button
-                      key={registro.id}
-                      type="button"
-                      onClick={() => alternarMonto(registro)}
-                      className={[
-                        "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
-                        registro.activo === false
-                          ? "border-[var(--borde)] text-[var(--texto-tenue)] line-through"
-                          : "border-[var(--primario)]/30 bg-[var(--primario-suave)] text-[var(--primario-fuerte)]",
-                      ].join(" ")}
-                      title={
-                        registro.activo === false
-                          ? "Activar monto"
-                          : "Desactivar monto"
-                      }
-                    >
-                      {formatearVes(registro.monto)}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="mt-2 flex gap-2">
+        {operadores.length === 0 ? (
+          <p className="text-xs text-[var(--texto-suave)]">No hay operadores registrados.</p>
+        ) : null}
+        {operadores.map((op) => {
+          const nombre = op.nombre || "";
+          const lista = montosPorOp[nombre] || Array.from({ length: 9 }, () => "");
+          return (
+            <div key={op.id} className="rounded-xl border border-[var(--borde)] p-3">
+              <div className="mb-2 flex items-center gap-2">
+                <p className="text-sm font-semibold">{nombre}</p>
+                <Etiqueta variante={op.activo === false ? "neutra" : "exito"}>{op.activo === false ? "Inactivo" : "Activo"}</Etiqueta>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {Array.from({ length: 9 }).map((_, i) => (
                   <Entrada
+                    key={i}
                     type="number"
                     min="0"
-                    step="0.01"
-                    value={montosNuevos[operador.id] || ""}
-                    onChange={(evento) =>
-                      setMontosNuevos((actual) => ({
-                        ...actual,
-                        [operador.id]: evento.target.value,
-                      }))
-                    }
-                    placeholder="Nuevo monto"
-                    className="h-9 max-w-40 text-xs"
+                    step="1"
+                    inputMode="numeric"
+                    value={lista[i] ?? ""}
+                    onChange={(e) => cambiarMonto(nombre, i, e.target.value)}
+                    placeholder={`Monto ${i + 1}`}
                   />
-                  <Boton
-                    variante="secundario"
-                    tamano="sm"
-                    onClick={() => agregarMonto(operador.id)}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Monto
-                  </Boton>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
+            </div>
+          );
+        })}
+        <Boton onClick={guardarAccesosRapidos} cargando={guardando} disabled={!operadores.length}>
+          Guardar accesos rápidos
+        </Boton>
       </div>
     </SeccionConfiguracion>
   );

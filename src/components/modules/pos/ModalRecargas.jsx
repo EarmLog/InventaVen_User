@@ -36,10 +36,9 @@ import {
   etiquetaEstadoRecarga,
   etiquetaMetodoPagoRecarga,
   METODOS_PAGO_RECARGA,
-  MONTES_ACCESO_RAPIDO_RECARGA,
+  obtenerMontosRapidosPorOperador,
   resumirRecargas,
 } from "@/lib/utilidades/recargas";
-import { guardarAjuste } from "@/lib/db/repositorios";
 import {
   formatearFechaHora,
   formatearNumero,
@@ -78,8 +77,6 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
   const [anulandoId, setAnulandoId] = useState("");
   const [motivoAnulacion, setMotivoAnulacion] = useState("");
   const [mostrarDetalles, setMostrarDetalles] = useState(false);
-  const [configRapidaAbierta, setConfigRapidaAbierta] = useState(false);
-  const [montosRapidosEdit, setMontosRapidosEdit] = useState("");
 
   const operadores =
     useLiveQuery(() => listarOperadoresRecarga(), [], []) || [];
@@ -98,18 +95,19 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     [],
     null
   );
-  const ajusteMontosRapidos = useLiveQuery(
-    () => (db ? db.ajustes.get(CLAVES_AJUSTES.MONTOS_RAPIDOS_RECARGA) : null),
+  const ajusteMontosRapidosPorOp = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.MONTOS_RAPIDOS_RECARGA_POR_OPERADOR) : null),
     [],
     null
   );
+
   const montosRapidos = useMemo(() => {
-    const raw = ajusteMontosRapidos?.valor;
-    const lista = Array.isArray(raw) ? raw : (typeof raw === "string" ? raw.split(/[,\s]+/) : []);
-    const nums = lista.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
-    const unicos = [...new Set(nums)].sort((a,b)=>a-b);
-    return unicos.length ? unicos : MONTES_ACCESO_RAPIDO_RECARGA;
-  }, [ajusteMontosRapidos]);
+    const nombre = operadorActual?.nombre || "";
+    const porOp = ajusteMontosRapidosPorOp?.valor;
+    const deConfig = porOp && typeof porOp === "object" ? (Array.isArray(porOp[nombre]) ? porOp[nombre] : null) : null;
+    const lista = (deConfig && deConfig.length ? deConfig : obtenerMontosRapidosPorOperador(nombre)).map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
+    return [...new Set(lista)].slice(0, 9);
+  }, [ajusteMontosRapidosPorOp, operadorActual]);
 
   const operadoresActivos = useMemo(
     () => operadores.filter((operador) => operador.activo !== false),
@@ -394,35 +392,16 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Accesos rápidos</p>
-                <button type="button" className="text-[10px] font-semibold text-[var(--primario)] hover:underline" onClick={() => { setMontosRapidosEdit(montosRapidos.join(", ")); setConfigRapidaAbierta((v) => !v); }}>
-                  {configRapidaAbierta ? "Cerrar configuración rápida" : "Configuración rápida"}
-                </button>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">Accesos rápidos ({operadorActual?.nombre || "operador"})</p>
+                <p className="text-[10px] text-[var(--texto-suave)]">Configúralos en Configuración &gt; Accesos rápidos de recargas.</p>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
                 {montosRapidos.map((montoRapido) => (
-                  <button key={montoRapido} type="button" onClick={() => setMonto(String(montoRapido))} className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2 text-sm font-semibold text-[var(--texto)] transition hover:brightness-95">
-                    Recargar {formatearVes(montoRapido)}
+                  <button key={montoRapido} type="button" onClick={() => setMonto(String(montoRapido))} className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-2 py-2 text-xs font-semibold text-[var(--texto)] transition hover:brightness-95">
+                    {formatearVes(montoRapido)}
                   </button>
                 ))}
               </div>
-              {configRapidaAbierta ? (
-                <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
-                  <p className="text-[11px] font-semibold">Montos de accesos rápidos</p>
-                  <p className="mt-0.5 text-[10px] text-[var(--texto-suave)]">Escribe los montos separados por coma (ej: 500, 1000, 1500, 2000). Se guardan y se aplican al instante.</p>
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                    <Entrada value={montosRapidosEdit} onChange={(e) => setMontosRapidosEdit(e.target.value)} placeholder="500, 1000, 1500, 2000" />
-                    <Boton variante="secundario" onClick={async () => {
-                      const nums = montosRapidosEdit.split(/[ ,;\n\t]+/).map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
-                      const unicos = [...new Set(nums)].sort((a, b) => a - b);
-                      if (!unicos.length) { toast.error("Indica al menos un monto válido."); return; }
-                      await guardarAjuste(CLAVES_AJUSTES.MONTOS_RAPIDOS_RECARGA, unicos);
-                      toast.success("Accesos rápidos actualizados.");
-                      setConfigRapidaAbierta(false);
-                    }}>Guardar</Boton>
-                  </div>
-                </div>
-              ) : null}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

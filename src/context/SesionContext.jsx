@@ -10,6 +10,9 @@ import {
 } from "react";
 import { obtenerClienteSupabase } from "@/lib/supabase/cliente";
 import { solicitarPerfil, traducirErrorAuth } from "@/lib/api/auth";
+import { db } from "@/lib/db/baseDatos";
+import { guardarAjuste } from "@/lib/db/repositorios";
+import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import { comprobarConexionReal } from "@/lib/api/estado";
 import { componerNombreNegocio } from "@/lib/seguridad/validaciones";
 
@@ -141,6 +144,9 @@ export function ProveedorSesion({ children }) {
       perfilRef.current = datos;
       guardarSesionOffline(sesionActual, datos);
       if (montado.current) setPerfil(datos);
+      if (typeof datos?.ivaActivo === "boolean") {
+        guardarAjuste(CLAVES_AJUSTES.IVA_ACTIVO, datos.ivaActivo).catch(() => {});
+      }
       return datos;
     } catch (error) {
       if (montado.current) {

@@ -1,7 +1,21 @@
 import { TIPOS_PAGO } from "@/lib/utilidades/constantes";
 import { redondear } from "@/lib/utilidades/formato";
 
-export const MONTOS_BASE_RECARGA = [500, 1000, 1500, 2000];
+export const MONTOS_BASE_RECARGA = [500, 1000, 1500, 2000, 2500, 4500, 5000, 6000, 10000];
+
+export const MONTOS_RAPIDOS_POR_OPERADOR = {
+  Digitel: [1000, 2500, 5000, 6000, 7000, 10000, 12000, 25000, 32000],
+  Movistar: [500, 1000, 2500, 4500, 6500, 10500, 16500, 27500],
+  Movilnet: [450, 750, 1350, 1950, 2250, 3300, 5400, 11250],
+  "Simple TV": [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 10000],
+};
+
+export function obtenerMontosRapidosPorOperador(nombreOperador) {
+  const nombre = String(nombreOperador || "").trim().toLowerCase();
+  const key = Object.keys(MONTOS_RAPIDOS_POR_OPERADOR).find((k) => k.toLowerCase() === nombre);
+  const lista = (key ? MONTOS_RAPIDOS_POR_OPERADOR[key] : MONTOS_BASE_RECARGA).filter((n) => Number(n) > 0);
+  return [...new Set(lista.map((n) => Number(n)))].slice(0, 9);
+}
 
 export const OPERADORES_RECARGA_INICIALES = [
   { id: "rec-digitel", nombre: "Digitel", activo: true, orden: 1 },
@@ -11,10 +25,10 @@ export const OPERADORES_RECARGA_INICIALES = [
 ];
 
 export const MONTOS_RECARGA_INICIALES = {
-  "rec-digitel": [...MONTOS_BASE_RECARGA],
-  "rec-movistar": [...MONTOS_BASE_RECARGA],
-  "rec-movilnet": [...MONTOS_BASE_RECARGA],
-  "rec-simpletv": [...MONTOS_BASE_RECARGA],
+  "rec-digitel": obtenerMontosRapidosPorOperador("Digitel"),
+  "rec-movistar": obtenerMontosRapidosPorOperador("Movistar"),
+  "rec-movilnet": obtenerMontosRapidosPorOperador("Movilnet"),
+  "rec-simpletv": obtenerMontosRapidosPorOperador("Simple TV"),
 };
 
 export const METODOS_PAGO_RECARGA = TIPOS_PAGO.filter(
