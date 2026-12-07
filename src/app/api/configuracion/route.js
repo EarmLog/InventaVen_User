@@ -40,12 +40,17 @@ const TIPOS_CONFIGURACION = {
   [CLAVES_AJUSTES.TIENDA_HORA_APERTURA]: "texto",
   [CLAVES_AJUSTES.TIENDA_HORA_CIERRE]: "texto",
   [CLAVES_AJUSTES.TIENDA_MOSTRAR_STOCK]: "booleano",
+  [CLAVES_AJUSTES.IVA_ACTIVO]: "booleano",
+  [CLAVES_AJUSTES.MONTOS_RAPIDOS_RECARGA_POR_OPERADOR]: "objeto",
 };
 
 function sanitizarValor(clave, valor) {
   const tipo = TIPOS_CONFIGURACION[clave];
   if (!tipo) return undefined;
   if (tipo === "booleano") return Boolean(valor);
+  if (tipo === "objeto") {
+    return valor && typeof valor === "object" && !Array.isArray(valor) ? valor : {};
+  }
   if (tipo === "numero") {
     const numero = Number(valor);
     return Number.isFinite(numero) && numero >= 0 ? numero : 0;

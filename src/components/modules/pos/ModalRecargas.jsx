@@ -101,6 +101,11 @@ export default function ModalRecargas({ abierto, onCerrar, tasa = 0, perfil = nu
     null
   );
 
+  const operadorActual = useMemo(
+    () => operadores.find((op) => op.id === operadorId) || operadores[0],
+    [operadores, operadorId]
+  );
+
   const montosRapidos = useMemo(() => {
     const nombre = operadorActual?.nombre || "";
     const porOp = ajusteMontosRapidosPorOp?.valor;
