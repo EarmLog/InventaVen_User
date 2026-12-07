@@ -24,8 +24,9 @@ export const PORCENTAJE_IVA = 16;
 export const PORCENTAJE_IGTF = 3;
 
 export const TIPOS_EMPAQUE = [
-  { valor: "unidad", etiqueta: "Unidad" },
-  { valor: "bulto", etiqueta: "Bulto / Mayor" },
+  { valor: "unidad", etiqueta: "Unidad / Detal" },
+  { valor: "empaque", etiqueta: "Empaque (comprar por paquete, vender por unidad)" },
+  { valor: "bulto", etiqueta: "Bulto / Paquete / Caja" },
 ];
 
 export const MONEDAS = [
@@ -162,6 +163,7 @@ export const CLAVES_AJUSTES = {
   COMISION_CASHEA: "comisionCashea",
   COMISION_RECARGAS_PCT: "comisionRecargasPct",
   CARGO_PUNTO_PCT: "cargoPuntoPct",
+  MONTOS_RAPIDOS_RECARGA: "montosRapidosRecarga",
   TIENDA_SLUG: "tiendaSlug",
   TIENDA_TOKEN: "tiendaToken",
   TIENDA_ACTIVA: "tiendaActiva",

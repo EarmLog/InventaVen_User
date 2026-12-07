@@ -1,21 +1,27 @@
 import { TIPOS_PAGO } from "@/lib/utilidades/constantes";
 import { redondear } from "@/lib/utilidades/formato";
 
+export const MONTOS_BASE_RECARGA = [500, 1000, 1500, 2000];
+
 export const OPERADORES_RECARGA_INICIALES = [
   { id: "rec-digitel", nombre: "Digitel", activo: true, orden: 1 },
   { id: "rec-movistar", nombre: "Movistar", activo: true, orden: 2 },
+  { id: "rec-movilnet", nombre: "Movilnet", activo: true, orden: 3 },
+  { id: "rec-simpletv", nombre: "Simple TV", activo: true, orden: 4 },
 ];
 
 export const MONTOS_RECARGA_INICIALES = {
-  "rec-digitel": [5, 10, 20, 50, 100, 200],
-  "rec-movistar": [5, 10, 20, 50, 100, 200],
+  "rec-digitel": [...MONTOS_BASE_RECARGA],
+  "rec-movistar": [...MONTOS_BASE_RECARGA],
+  "rec-movilnet": [...MONTOS_BASE_RECARGA],
+  "rec-simpletv": [...MONTOS_BASE_RECARGA],
 };
 
 export const METODOS_PAGO_RECARGA = TIPOS_PAGO.filter(
   (tipo) => tipo.valor !== "deuda"
 );
 
-export const MONTES_ACCESO_RAPIDO_RECARGA = [500, 1000, 1500, 2000];
+export const MONTES_ACCESO_RAPIDO_RECARGA = [...MONTOS_BASE_RECARGA];
 
 export function esMetodoConCargoPunto(metodoPago) {
   return metodoPago === "tarjeta" || metodoPago === "biopago";

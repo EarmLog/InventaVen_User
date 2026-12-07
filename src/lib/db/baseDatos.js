@@ -304,8 +304,8 @@ export async function asegurarDatosIniciales() {
         const existente = await db.secuencias.get(secuencia.nombre);
         if (!existente) await db.secuencias.put(secuencia);
       }
-      const operadores = await db.operadoresRecarga.count();
-      if (!operadores) {
+      const operadoresExistentes = await db.operadoresRecarga.toArray();
+      if (!operadoresExistentes.length) {
         await db.operadoresRecarga.bulkPut(
           OPERADORES_RECARGA_INICIALES.map((operador) => ({
             ...operador,
@@ -324,6 +324,36 @@ export async function asegurarDatosIniciales() {
             }))
         );
         await db.montosRecarga.bulkPut(montos);
+      } else {
+        const ids = new Set(operadoresExistentes.map((o) => o.id));
+        const faltantes = OPERADORES_RECARGA_INICIALES.filter((o) => !ids.has(o.id));
+        if (faltantes.length) {
+          await db.operadoresRecarga.bulkPut(
+            faltantes.map((operador) => ({
+              ...operador,
+              creadoEn: ahora,
+              actualizadoEn: ahora,
+            }))
+          );
+        }
+        const montosExistentes = await db.montosRecarga.toArray();
+        const claveMonto = (m) => `${m.operadorId}::${Number(m.monto)}`;
+        const existentesSet = new Set(montosExistentes.map(claveMonto));
+        const montosFaltantes = Object.entries(MONTOS_RECARGA_INICIALES).flatMap(
+          ([operadorId, valores]) =>
+            valores
+              .filter((monto) => !existentesSet.has(`${operadorId}::${Number(monto)}`))
+              .map((monto, indice) => ({
+                id: `${operadorId}-${monto}`,
+                operadorId,
+                monto,
+                activo: true,
+                orden: (montosExistentes.filter((x) => x.operadorId === operadorId).length || 0) + indice + 1,
+              }))
+        );
+        if (montosFaltantes.length) {
+          await db.montosRecarga.bulkPut(montosFaltantes);
+        }
       }
     }
   );

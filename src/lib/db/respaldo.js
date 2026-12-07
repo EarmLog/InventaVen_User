@@ -38,7 +38,7 @@ function filasProductos(productos) {
       SKU: producto.sku,
       Nombre: producto.nombre,
       "Categoría": producto.categoria,
-      Empaque: producto.tipoEmpaque === "bulto" ? "Bulto" : "Unidad",
+      Empaque: producto.tipoEmpaque === "bulto" ? "Bulto" : producto.tipoEmpaque === "empaque" ? "Empaque" : "Unidad",
       "Unidades por bulto": producto.unidadesPorBulto || 1,
       Stock: producto.stock,
       "Stock mínimo": producto.stockMinimo,

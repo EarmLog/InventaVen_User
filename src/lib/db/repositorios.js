@@ -189,9 +189,14 @@ export async function guardarProducto(datos) {
         nombre,
         descripcion: limpiarTexto(datos.descripcion, 500),
         categoria: limpiarTexto(datos.categoria, 80) || "Otros",
-        tipoEmpaque: datos.tipoEmpaque === "bulto" ? "bulto" : "unidad",
-        unidadesPorBulto:
+        tipoEmpaque:
           datos.tipoEmpaque === "bulto"
+            ? "bulto"
+            : datos.tipoEmpaque === "empaque"
+              ? "empaque"
+              : "unidad",
+        unidadesPorBulto:
+          datos.tipoEmpaque === "bulto" || datos.tipoEmpaque === "empaque"
             ? Math.max(1, Math.round(limpiarNumero(datos.unidadesPorBulto, 1)))
             : 1,
         precioCompraUsd,

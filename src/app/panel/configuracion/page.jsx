@@ -816,6 +816,91 @@ export default function PaginaConfiguracion() {
         </SeccionConfiguracion>
 
         <SeccionConfiguracion
+          id="apariencia"
+          abierto={seccionAbierta === "apariencia"}
+          onAlternar={alternarSeccion}
+          icono={tema === "oscuro" ? Moon : Sun}
+          titulo="Apariencia"
+          descripcion="Elige el tema de la aplicación en este dispositivo."
+          tono="violeta"
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => cambiarTema("claro")}
+              className={[
+                "flex flex-col items-center gap-2 rounded-xl border p-4 text-xs font-semibold transition",
+                tema === "claro"
+                  ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
+                  : "border-[var(--borde)] hover:bg-[var(--superficie-2)]",
+              ].join(" ")}
+            >
+              <Sun className="h-5 w-5" />
+              Modo claro
+            </button>
+            <button
+              type="button"
+              onClick={() => cambiarTema("oscuro")}
+              className={[
+                "flex flex-col items-center gap-2 rounded-xl border p-4 text-xs font-semibold transition",
+                tema === "oscuro"
+                  ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
+                  : "border-[var(--borde)] hover:bg-[var(--superficie-2)]",
+              ].join(" ")}
+            >
+              <Moon className="h-5 w-5" />
+              Modo oscuro
+            </button>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Productos registrados",
+                  descripcion: "Cantidad de productos guardados en la base local.",
+                  resumen: [
+                    { etiqueta: "Productos", valor: formatearNumero(productos) },
+                  ],
+                })
+              }
+              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
+            >
+              <p className="text-lg font-bold">{formatearNumero(productos)}</p>
+              <p className="text-[10px] text-[var(--texto-tenue)]">productos</p>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Ventas registradas",
+                  descripcion: "Cantidad de ventas guardadas en la base local.",
+                  resumen: [{ etiqueta: "Ventas", valor: formatearNumero(ventas) }],
+                })
+              }
+              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
+            >
+              <p className="text-lg font-bold">{formatearNumero(ventas)}</p>
+              <p className="text-[10px] text-[var(--texto-tenue)]">ventas</p>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDetalleMetrica({
+                  titulo: "Días de licencia",
+                  descripcion: "Días restantes de la licencia activa del perfil.",
+                  resumen: [{ etiqueta: "Días restantes", valor: String(diasLicencia) }],
+                })
+              }
+              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
+            >
+              <p className="text-lg font-bold">{diasLicencia}</p>
+              <p className="text-[10px] text-[var(--texto-tenue)]">días licencia</p>
+            </button>
+          </div>
+        </SeccionConfiguracion>
+
+        <SeccionConfiguracion
           id="tasa"
           abierto={seccionAbierta === "tasa"}
           onAlternar={alternarSeccion}
@@ -914,6 +999,8 @@ export default function PaginaConfiguracion() {
           </p>
         </SeccionConfiguracion>
 
+        <ConfiguracionRecargas />
+
         <SeccionConfiguracion
           id="deudores"
           abierto={seccionAbierta === "deudores"}
@@ -962,93 +1049,6 @@ export default function PaginaConfiguracion() {
                 </div>
               </Campo>
             </div>
-          </div>
-        </SeccionConfiguracion>
-
-        <ConfiguracionRecargas />
-
-        <SeccionConfiguracion
-          id="apariencia"
-          abierto={seccionAbierta === "apariencia"}
-          onAlternar={alternarSeccion}
-          icono={tema === "oscuro" ? Moon : Sun}
-          titulo="Apariencia"
-          descripcion="Elige el tema de la aplicación en este dispositivo."
-          tono="violeta"
-        >
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => cambiarTema("claro")}
-              className={[
-                "flex flex-col items-center gap-2 rounded-xl border p-4 text-xs font-semibold transition",
-                tema === "claro"
-                  ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
-                  : "border-[var(--borde)] hover:bg-[var(--superficie-2)]",
-              ].join(" ")}
-            >
-              <Sun className="h-5 w-5" />
-              Modo claro
-            </button>
-            <button
-              type="button"
-              onClick={() => cambiarTema("oscuro")}
-              className={[
-                "flex flex-col items-center gap-2 rounded-xl border p-4 text-xs font-semibold transition",
-                tema === "oscuro"
-                  ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
-                  : "border-[var(--borde)] hover:bg-[var(--superficie-2)]",
-              ].join(" ")}
-            >
-              <Moon className="h-5 w-5" />
-              Modo oscuro
-            </button>
-          </div>
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-            <button
-              type="button"
-              onClick={() =>
-                setDetalleMetrica({
-                  titulo: "Productos registrados",
-                  descripcion: "Cantidad de productos guardados en la base local.",
-                  resumen: [
-                    { etiqueta: "Productos", valor: formatearNumero(productos) },
-                  ],
-                })
-              }
-              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
-            >
-              <p className="text-lg font-bold">{formatearNumero(productos)}</p>
-              <p className="text-[10px] text-[var(--texto-tenue)]">productos</p>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setDetalleMetrica({
-                  titulo: "Ventas registradas",
-                  descripcion: "Cantidad de ventas guardadas en la base local.",
-                  resumen: [{ etiqueta: "Ventas", valor: formatearNumero(ventas) }],
-                })
-              }
-              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
-            >
-              <p className="text-lg font-bold">{formatearNumero(ventas)}</p>
-              <p className="text-[10px] text-[var(--texto-tenue)]">ventas</p>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setDetalleMetrica({
-                  titulo: "Días de licencia",
-                  descripcion: "Días restantes de la licencia activa del perfil.",
-                  resumen: [{ etiqueta: "Días restantes", valor: String(diasLicencia) }],
-                })
-              }
-              className="rounded-lg bg-[var(--superficie-2)] py-2 transition hover:bg-[var(--superficie-3)]"
-            >
-              <p className="text-lg font-bold">{diasLicencia}</p>
-              <p className="text-[10px] text-[var(--texto-tenue)]">días licencia</p>
-            </button>
           </div>
         </SeccionConfiguracion>
 

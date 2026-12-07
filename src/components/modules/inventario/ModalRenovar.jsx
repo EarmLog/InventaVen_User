@@ -149,7 +149,7 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
         )}
 
         <Campo
-          etiqueta={`Cantidad de ${producto.tipoEmpaque === "bulto" ? "bultos" : "unidades"}`}
+          etiqueta={`Cantidad de ${producto.tipoEmpaque === "bulto" ? "bultos" : producto.tipoEmpaque === "empaque" ? "unidades (se suman al stock)" : "unidades"}`}
           requerido
         >
           <Entrada
