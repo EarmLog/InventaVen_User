@@ -90,3 +90,33 @@ export async function solicitarConfiguracion(metodo = "GET", cuerpo = null) {
   });
   return leerRespuestaAutenticada(respuesta);
 }
+
+export async function iniciarSesionComoCliente(userId) {
+  const supabase = obtenerClienteSupabase();
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data?.session?.access_token) {
+    throw new Error("Inicia sesión nuevamente para continuar.");
+  }
+  const respuesta = await fetch("/api/auth/impersonar", {
+    method: "POST",
+    headers: await obtenerEncabezadosAutenticados(),
+    body: JSON.stringify({ userId }),
+    cache: "no-store",
+  });
+  const datos = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) {
+    throw new Error(datos.error || "No se pudo iniciar la sesión como el cliente.");
+  }
+  const token = datos.token;
+  if (!token) {
+    throw new Error("No se recibió el token de impersonación.");
+  }
+  const { error: errorSesion } = await supabase.auth.setSession({
+    access_token: token,
+    refresh_token: datos.refresh_token || token,
+  });
+  if (errorSesion) {
+    throw new Error("No se pudo establecer la sesión del cliente.");
+  }
+  return { token, user: datos.user || null };
+}

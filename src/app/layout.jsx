@@ -5,6 +5,7 @@ import { ProveedorSesion } from "@/context/SesionContext";
 import { ProveedorConfiguracion } from "@/context/ConfiguracionContext";
 import { ProveedorTema } from "@/context/TemaContext";
 import ProveedorPWA from "@/components/ui/ProveedorPWA";
+import SesionImpersonada from "@/components/modules/auth/SesionImpersonada";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -50,6 +51,7 @@ export default function RootLayout({ children }) {
           <ProveedorConfiguracion>
             <ProveedorTema>
               <ProveedorPWA />
+              <SesionImpersonada />
               {children}
               <Toaster
                 position="top-right"
