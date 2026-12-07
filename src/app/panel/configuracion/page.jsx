@@ -47,6 +47,7 @@ import {
 } from "@/lib/cacheApp";
 import { ETIQUETA_VERSION } from "@/lib/version";
 import { ejecutarCopiaAutomatica } from "@/lib/db/copiaAutomatica";
+import { sincronizarConSupabase } from "@/lib/db/sincronizacion";
 import {
   descargarRespaldoNube,
   listarRespaldosNube,
@@ -136,6 +137,7 @@ export default function PaginaConfiguracion() {
   const [respaldosNube, setRespaldosNube] = useState([]);
   const [cargandoNube, setCargandoNube] = useState(false);
   const [creandoCopiaNube, setCreandoCopiaNube] = useState(false);
+  const [sincronizandoNube, setSincronizandoNube] = useState(false);
   const [errorNube, setErrorNube] = useState("");
   const [modalNubeAbierto, setModalNubeAbierto] = useState(false);
   const [respaldoNubeSeleccionado, setRespaldoNubeSeleccionado] = useState(null);
@@ -490,6 +492,22 @@ export default function PaginaConfiguracion() {
       toast.error(error.message);
     } finally {
       setCreandoCopiaNube(false);
+    }
+  }
+
+  async function sincronizarAhora() {
+    setSincronizandoNube(true);
+    try {
+      const resultado = await sincronizarConSupabase();
+      if (resultado?.sinDatos) {
+        toast.info(resultado.mensaje || "No hay datos pendientes para sincronizar.");
+      } else {
+        toast.success("Sincronización con Supabase completada correctamente.");
+      }
+    } catch (error) {
+      toast.error(error.message || "No se pudo sincronizar con Supabase.");
+    } finally {
+      setSincronizandoNube(false);
     }
   }
 
@@ -1129,6 +1147,15 @@ export default function PaginaConfiguracion() {
             >
               <Cloud className="h-4 w-4" />
               Crear copia ahora
+            </Boton>
+            <Boton
+              onClick={sincronizarAhora}
+              cargando={sincronizandoNube}
+              variante="secundario"
+              className="w-full"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Sincronizar datos con Supabase ahora
             </Boton>
             <Boton
               variante="secundario"

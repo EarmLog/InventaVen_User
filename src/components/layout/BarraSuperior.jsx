@@ -18,8 +18,7 @@ import { toast } from "sonner";
 import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
-import EstadoDatos from "@/components/layout/EstadoDatos";
-import BadgeOffline from "@/components/layout/BadgeOffline";
+import InterruptorConexion from "@/components/ui/InterruptorConexion";
 import { formatearFechaHora, formatearVes } from "@/lib/utilidades/formato";
 
 const TITULOS = {
@@ -122,8 +121,7 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
           />
         </button>
 
-        <BadgeOffline />
-        <EstadoDatos />
+        <InterruptorConexion />
 
         <div
           className={[

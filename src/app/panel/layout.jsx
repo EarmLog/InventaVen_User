@@ -85,6 +85,10 @@ function ContenidoPanel({ children }) {
         autoRestaurado.current = true;
         try {
           const ajustes = await obtenerAjustes();
+          const modoConexion = ajustes[CLAVES_AJUSTES.MODO_CONEXION_ACTIVO] !== false;
+          if (modoConexion) {
+            sincronizarConSupabase().catch(() => null);
+          }
           if (!ajustes[CLAVES_AJUSTES.INICIO_CONFIGURADO]) {
             const datosLocales = await leerDatosLocales().catch(() => null);
             const localVacio =
