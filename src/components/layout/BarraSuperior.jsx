@@ -123,7 +123,6 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
         </button>
 
         <InterruptorConexion />
-        <InterruptorAccesibilidad />
 
         <div
           className={[
@@ -147,6 +146,8 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
         >
           {tema === "oscuro" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
         </button>
+
+        <InterruptorAccesibilidad />
 
         <div className="relative" ref={contenedorMenu}>
           <button

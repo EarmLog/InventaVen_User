@@ -66,76 +66,109 @@ html {
 }
 
 html.modo-accesible {
-  font-size: 118%;
+  font-size: 125%;
 }
 
 html.modo-accesible button,
 html.modo-accesible input,
 html.modo-accesible select,
-html.modo-accesible textarea {
+html.modo-accesible textarea,
+html.modo-accesible label {
   font-weight: 600;
 }
 
+/* Tamaños fijos en px (no escalan con rem) se elevan para legibilidad */
 html.modo-accesible .text-\[8px\],
 html.modo-accesible .text-\[9px\] {
-  font-size: 0.75rem !important;
+  font-size: 0.8rem !important;
+  line-height: 1.2rem !important;
 }
 
 html.modo-accesible .text-\[10px\] {
-  font-size: 0.85rem !important;
+  font-size: 0.9rem !important;
+  line-height: 1.3rem !important;
 }
 
 html.modo-accesible .text-\[11px\] {
-  font-size: 0.9rem !important;
+  font-size: 0.95rem !important;
+  line-height: 1.4rem !important;
 }
 
 html.modo-accesible .text-\[12px\],
 html.modo-accesible .text-\[13px\] {
-  font-size: 1rem !important;
+  font-size: 1.05rem !important;
+  line-height: 1.55rem !important;
 }
 
+html.modo-accesible .text-\[14px\],
 html.modo-accesible .text-\[15px\] {
-  font-size: 1.15rem !important;
+  font-size: 1.2rem !important;
+  line-height: 1.7rem !important;
 }
 
 html.modo-accesible .text-xs {
-  font-size: 0.95rem !important;
-  line-height: 1.35rem !important;
+  font-size: 1rem !important;
+  line-height: 1.45rem !important;
 }
 
 html.modo-accesible .text-sm {
-  font-size: 1.05rem !important;
-  line-height: 1.5rem !important;
-}
-
-html.modo-accesible .text-base {
-  font-size: 1.2rem !important;
+  font-size: 1.15rem !important;
   line-height: 1.65rem !important;
 }
 
-html.modo-accesible .text-lg {
-  font-size: 1.35rem !important;
+html.modo-accesible .text-base {
+  font-size: 1.3rem !important;
   line-height: 1.8rem !important;
 }
 
-html.modo-accesible .text-xl {
-  font-size: 1.55rem !important;
+html.modo-accesible .text-lg {
+  font-size: 1.5rem !important;
   line-height: 2rem !important;
 }
 
-html.modo-accesible .text-2xl {
-  font-size: 1.85rem !important;
-  line-height: 2.25rem !important;
+html.modo-accesible .text-xl {
+  font-size: 1.7rem !important;
+  line-height: 2.2rem !important;
 }
 
-html.modo-accesible .text-3xl {
-  font-size: 2.2rem !important;
+html.modo-accesible .text-2xl {
+  font-size: 2rem !important;
   line-height: 2.5rem !important;
 }
 
+html.modo-accesible .text-3xl {
+  font-size: 2.4rem !important;
+  line-height: 2.9rem !important;
+}
+
 html.modo-accesible .text-4xl {
-  font-size: 2.7rem !important;
-  line-height: 3rem !important;
+  font-size: 2.9rem !important;
+  line-height: 3.4rem !important;
+}
+
+/* Deja ver los textos que normalmente se recortan con puntos suspensivos */
+html.modo-accesible .truncate {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+/* Campos más altos para que quepa la letra grande sin recortes */
+html.modo-accesible .campo {
+  font-size: 1.05rem !important;
+  min-height: 3rem;
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+html.modo-accesible .tabla-base {
+  font-size: 1.05rem !important;
+}
+
+/* Botones e iconos con área táctil/legible mayor */
+html.modo-accesible button,
+html.modo-accesible a {
+  overflow-wrap: anywhere;
 }
 
 body {
