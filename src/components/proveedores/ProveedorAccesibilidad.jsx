@@ -3,24 +3,33 @@
 import { useEffect } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db/baseDatos";
-import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
+import { AJUSTES_ZOOM, CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
+
+function leerZoom(fila) {
+  if (!fila) return AJUSTES_ZOOM.DEFECTO;
+  if (typeof fila.valor === "number") return fila.valor;
+  return fila.valor === true ? 115 : AJUSTES_ZOOM.DEFECTO;
+}
 
 export default function ProveedorAccesibilidad() {
-  const modoAccesibleActivo = useLiveQuery(
-    async () => {
-      if (!db) return false;
-      const fila = await db.ajustes.get(CLAVES_AJUSTES.MODO_ACCESIBLE);
-      return fila ? Boolean(fila.valor) : false;
-    },
+  const filaZoom = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.MODO_ACCESIBLE) : null),
     [],
-    false
+    null
   );
 
   useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.classList.toggle("modo-accesible", Boolean(modoAccesibleActivo));
+    if (typeof document === "undefined") return;
+    const raiz = document.documentElement;
+    const zoom = leerZoom(filaZoom);
+    if (zoom > AJUSTES_ZOOM.DEFECTO) {
+      raiz.classList.add("modo-accesible");
+      raiz.style.fontSize = `${zoom}%`;
+    } else {
+      raiz.classList.remove("modo-accesible");
+      raiz.style.removeProperty("font-size");
     }
-  }, [modoAccesibleActivo]);
+  }, [filaZoom]);
 
   return null;
 }

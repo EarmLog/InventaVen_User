@@ -65,10 +65,6 @@ html {
   background: var(--fondo);
 }
 
-html.modo-accesible {
-  font-size: 115%;
-}
-
 html.modo-accesible button,
 html.modo-accesible input,
 html.modo-accesible select,
