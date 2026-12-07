@@ -182,14 +182,8 @@ export const CLAVES_AJUSTES = {
   MODO_ACCESIBLE: "modoAccesible",
 };
 
-// Nivel de aumento de letra (%). Se guarda en CLAVES_AJUSTES.MODO_ACCESIBLE:
-// número en porcentaje; el valor antiguo `true` se interpreta como 115%.
-export const AJUSTES_ZOOM = {
-  DEFECTO: 100,
-  MINIMO: 80,
-  MAXIMO: 160,
-  PASO: 10,
-};
+// Nivel de aumento de letra (%) aplicado cuando el modo letras grandes está ON.
+export const NIVEL_AUMENTO_MODO_ACCESIBLE = 115;
 
 export const CLAVES_CONFIGURACION_NUBE = [
   CLAVES_AJUSTES.TEMA,

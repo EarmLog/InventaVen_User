@@ -6,7 +6,7 @@ import { ProveedorConfiguracion } from "@/context/ConfiguracionContext";
 import { ProveedorTema } from "@/context/TemaContext";
 import ProveedorPWA from "@/components/ui/ProveedorPWA";
 import ProveedorAccesibilidad from "@/components/proveedores/ProveedorAccesibilidad";
-import ControlZoom from "@/components/ui/ControlZoom";
+import InterruptorAumento from "@/components/ui/InterruptorAumento";
 import SesionImpersonada from "@/components/modules/auth/SesionImpersonada";
 
 const geistSans = Geist({
@@ -54,7 +54,7 @@ export default function RootLayout({ children }) {
             <ProveedorTema>
               <ProveedorPWA />
               <ProveedorAccesibilidad />
-              <ControlZoom />
+              <InterruptorAumento />
               <SesionImpersonada />
               {children}
               <Toaster
