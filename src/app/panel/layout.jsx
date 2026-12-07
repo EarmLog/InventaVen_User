@@ -79,6 +79,9 @@ function ContenidoPanel({ children }) {
       await asegurarDatosIniciales().catch(() => null);
       if (!activo) return;
       setBaseLista(true);
+      // Avisa a los componentes de ajustes (ej. modo letras grandes) que ya
+      // existe una base de datos activa para este usuario
+      window.dispatchEvent(new Event("inventaven-ajustes"));
 
       if (!autoRestaurado.current) {
         autoRestaurado.current = true;

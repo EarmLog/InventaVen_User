@@ -1,6 +1,6 @@
 "use client";
 
-import { useLiveQuery } from "dexie-react-hooks";
+import { useEffect, useState } from "react";
 import { ALargeSmall } from "lucide-react";
 import { toast } from "sonner";
 import { db } from "@/lib/db/baseDatos";
@@ -8,23 +8,42 @@ import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import { aplicarModoAccesible, modoAccesibleActivo } from "@/lib/utilidades/accesibilidad";
 
 // Interruptor fijo del modo letras grandes (ON/OFF) en la esquina inferior derecha.
-// El estado se guarda en la base de datos local del usuario.
+// Lee siempre la base de datos activa (la instancia de Dexie cambia por usuario),
+// guarda el estado en el usuario y aplica el cambio al instante.
 export default function InterruptorAumento() {
-  const fila = useLiveQuery(
-    () => (db ? db.ajustes.get(CLAVES_AJUSTES.MODO_ACCESIBLE) : null),
-    [],
-    null
-  );
-  const activo = fila ? modoAccesibleActivo(fila.valor) : false;
+  const [activo, setActivo] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+
+    async function leerEstado() {
+      try {
+        if (!db) return;
+        const fila = await db.ajustes.get(CLAVES_AJUSTES.MODO_ACCESIBLE);
+        if (vivo) setActivo(modoAccesibleActivo(fila ? fila.valor : false));
+      } catch {
+        // Lectura fallida: se conserva el estado actual del interruptor
+      }
+    }
+
+    leerEstado();
+    window.addEventListener("inventaven-ajustes", leerEstado);
+    return () => {
+      vivo = false;
+      window.removeEventListener("inventaven-ajustes", leerEstado);
+    };
+  }, []);
 
   async function alternar() {
     const nuevo = !activo;
-    aplicarModoAccesible(nuevo); // Se aplica al instante mientras se guarda
+    setActivo(nuevo); // Se muestra el cambio al instante (texto ON/OFF y animación)
+    aplicarModoAccesible(nuevo);
     try {
       await db.ajustes.put({ clave: CLAVES_AJUSTES.MODO_ACCESIBLE, valor: nuevo });
       window.dispatchEvent(new Event("inventaven-ajustes"));
     } catch {
-      aplicarModoAccesible(!nuevo); // Se revierte si el guardado falla
+      setActivo(!nuevo); // Se revierte si el guardado falla
+      aplicarModoAccesible(!nuevo);
       toast.error("No se pudo cambiar el modo de letras grandes.");
     }
   }
