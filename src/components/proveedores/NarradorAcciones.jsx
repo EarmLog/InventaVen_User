@@ -16,8 +16,10 @@ export default function NarradorAcciones() {
     if (config.narrarAcciones !== true) return undefined;
 
     const observador = new MutationObserver((mutaciones) => {
-      for (const mutacion of mutaciones) {
-        for (const nodo of Array.from(mutacion.addedNodes)) {
+      const listaMutaciones = Array.isArray(mutaciones) ? mutaciones : [];
+      for (const mutacion of listaMutaciones) {
+        const nodos = Array.from(mutacion?.addedNodes || []);
+        for (const nodo of nodos) {
           if (!(nodo instanceof HTMLElement)) continue;
           const toasts = nodo.matches?.(SELECTOR_TOAST)
             ? [nodo]
