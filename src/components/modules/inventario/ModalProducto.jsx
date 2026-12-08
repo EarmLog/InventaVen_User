@@ -108,6 +108,7 @@ function formularioDesdeProducto(producto) {
       sku: variante.sku,
       nombre: variante.nombre,
       stock: String(variante.stock ?? 0),
+      stockAlmacen: String(variante.stockAlmacen ?? 0),
       precioVes: variante.precioVentaVes ? String(variante.precioVentaVes) : "",
       activo: variante.activo !== false,
     })),
@@ -128,6 +129,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
   const [avanzadasAbiertas, setAvanzadasAbiertas] = useState(false);
   const entradaCamara = useRef(null);
   const entradaGaleria = useRef(null);
+  const guardandoRef = useRef(false);
 
   const esEdicion = Boolean(producto?.id);
   const tasaUsada = Number(tasa) || Number(producto?.tasaUsd) || 0;
@@ -255,7 +257,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     setFormulario((anterior) => ({
       ...anterior,
       conVariantes: true,
-      variantes: [...anterior.variantes, { id: null, nombre: sugerencias[0] || "", stock: "0", precioVes: "", activo: true }],
+      variantes: [...anterior.variantes, { id: null, nombre: sugerencias[0] || "", stock: "0", stockAlmacen: "0", precioVes: "", activo: true }],
     }));
   }
   function actualizarVariante(indice, campo, valor) {
@@ -317,9 +319,10 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     }
   }
 
-  async function guardar(evento) {
-    evento.preventDefault();
+  async function guardar(evento, destino = "activo") {
+    evento?.preventDefault();
     setError("");
+    if (guardandoRef.current) return;
     if (!formulario.nombre.trim()) { setError("Escribe el nombre del producto."); return; }
     if (tasaUsada <= 0) { setError("No hay tasa del dólar disponible. Actualiza la tasa desde la barra superior e intenta de nuevo."); return; }
     if (compra.usd <= 0) { setError("El precio de compra debe ser mayor a cero."); return; }
@@ -335,6 +338,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
         nombres.add(nombre);
       }
     }
+    guardandoRef.current = true;
     setGuardando(true);
     try {
       const variantes = formulario.conVariantes
@@ -345,6 +349,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
               nombre: variante.nombre.trim(),
               sku: variante.sku || undefined,
               stock: Math.max(0, limpiarNumero(variante.stock, 0)),
+              stockAlmacen: Math.max(0, limpiarNumero(variante.stockAlmacen, 0)),
               precioVentaVes: precioVes,
               precioVentaUsd: precioVes > 0 && tasaUsada > 0 ? redondear(precioVes / tasaUsada, 4) : 0,
               activo: variante.activo !== false,
@@ -354,6 +359,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
       const stockFinal = formulario.conVariantes
         ? stockVariantes
         : (tipoEmpaque === "empaque" ? (cantidadEmpaques * unidadesPorEmpaque) : (tipoEmpaque === "bulto" ? limpiarNumero(formulario.stock, 0) : limpiarNumero(formulario.stock, 0)));
+      const haciaAlmacen = !esEdicion && destino === "almacen";
 
       const guardado = await guardarProducto({
         id: producto?.id,
@@ -369,7 +375,8 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
         precioVentaUsd: venta.usd,
         precioVentaVes: venta.ves,
         tasaUsd: tasaUsada,
-        stock: stockFinal,
+        stock: haciaAlmacen ? 0 : stockFinal,
+        stockAlmacen: haciaAlmacen ? stockFinal : undefined,
         stockMinimo: limpiarNumero(formulario.stockMinimo, 0),
         activo: formulario.activo,
         visibleTienda: formulario.visibleTienda,
@@ -397,6 +404,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
       setError(err.message);
       toast.error(err.message);
     } finally {
+      guardandoRef.current = false;
       setGuardando(false);
     }
   }
@@ -416,7 +424,14 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
         pie={
           <>
             <Boton variante="secundario" onClick={onCerrar} disabled={guardando}>Cancelar</Boton>
-            <Boton onClick={guardar} cargando={guardando}>{esEdicion ? "Guardar cambios" : "Registrar producto"}</Boton>
+            {esEdicion ? (
+              <Boton onClick={(evento) => guardar(evento, "activo")} cargando={guardando}>Guardar cambios</Boton>
+            ) : (
+              <>
+                <Boton variante="secundario" onClick={() => guardar(null, "almacen")} disabled={guardando}>Registrar en almacén</Boton>
+                <Boton onClick={() => guardar(null, "activo")} cargando={guardando}>Registrar en activo</Boton>
+              </>
+            )}
           </>
         }
       >

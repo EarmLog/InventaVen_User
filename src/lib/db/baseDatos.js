@@ -5,6 +5,58 @@ import {
   OPERADORES_RECARGA_INICIALES,
 } from "@/lib/utilidades/recargas";
 
+// Tablas cuyos cambios disparan la sincronización automática con Supabase.
+const TABLAS_CON_CAMBIOS = [
+  "productos",
+  "ventas",
+  "movimientos",
+  "facturasFiscales",
+  "auditorias",
+  "operacionesEspeciales",
+  "proveedores",
+  "compras",
+  "cajas",
+  "clientes",
+  "deudas",
+  "abonos",
+  "imagenesProducto",
+  "operadoresRecarga",
+  "montosRecarga",
+  "recargas",
+  "impresiones",
+];
+
+let temporizadorCambios = null;
+
+function cambiosSuprimidos() {
+  return typeof window !== "undefined" && Boolean(window.__INVENTAVEN_SUPRIMIR_CAMBIOS__);
+}
+
+// Agrupa muchas escrituras seguidas (ej. una venta con varios movimientos) en
+// un único aviso para no lanzar sincronizaciones de más.
+function emitirCambiosDatos() {
+  if (typeof window === "undefined" || cambiosSuprimidos()) return;
+  if (temporizadorCambios) window.clearTimeout(temporizadorCambios);
+  temporizadorCambios = window.setTimeout(() => {
+    temporizadorCambios = null;
+    if (cambiosSuprimidos()) return;
+    window.dispatchEvent(new Event("inventaven-datos-cambiados"));
+  }, 700);
+}
+
+function instalarHooksCambios(instancia) {
+  for (const nombre of TABLAS_CON_CAMBIOS) {
+    const tabla = instancia.table(nombre);
+    if (!tabla) continue;
+    const marcar = () => {
+      emitirCambiosDatos();
+    };
+    tabla.hook("creating", marcar);
+    tabla.hook("updating", marcar);
+    tabla.hook("deleting", marcar);
+  }
+}
+
 class BaseDatosInventaVen extends Dexie {
   constructor(sufijo = "public") {
     super(`${NOMBRE_BASE_DATOS}_${sufijo}`);
@@ -220,6 +272,9 @@ class BaseDatosInventaVen extends Dexie {
       impresiones:
         "id, fecha, tipo, modo, cantidad, totalUsd, totalVes, creadoEn",
     });
+
+    // Avisa a la app (sincronización automática) cuando cambian datos del negocio.
+    instalarHooksCambios(this);
   }
 }
 
@@ -359,4 +414,21 @@ export async function asegurarDatosIniciales() {
       }
     }
   );
+
+  // Repara productos antiguos sin fecha de creación: el inventario consultaba
+  // el índice "creadoEn" y esos registros quedaban ocultos aunque existieran.
+  try {
+    const productos = await db.productos.toArray();
+    const ahora = new Date().toISOString();
+    const reparados = productos
+      .filter((producto) => !producto.creadoEn)
+      .map((producto) => ({
+        ...producto,
+        creadoEn: producto.actualizadoEn || ahora,
+        actualizadoEn: ahora,
+      }));
+    if (reparados.length) await db.productos.bulkPut(reparados);
+  } catch {
+    // Si la reparación falla, el inventario igual muestra los productos.
+  }
 }

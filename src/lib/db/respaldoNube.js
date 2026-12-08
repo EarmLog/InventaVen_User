@@ -180,6 +180,22 @@ export async function limpiarRespaldosAntiguos(dias = DIAS_RETENCION_NUBE) {
   return antiguos.map((respaldo) => respaldo.nombre);
 }
 
+// Las sincronizaciones automáticas crean un ZIP por operación. Conservamos
+// solo las más recientes para no llenar el almacenamiento de Supabase.
+export async function limpiarCopiasSincronizacion(maximo = 12) {
+  const respaldos = await listarRespaldosNube();
+  const copiasSync = respaldos.filter((respaldo) => respaldo.tipo === "sync");
+  if (copiasSync.length <= maximo) return [];
+
+  const sobrantes = copiasSync.slice(maximo);
+  const { supabase, usuario } = await obtenerUsuarioNube();
+  const { error } = await supabase.storage
+    .from(BUCKET_RESPALDOS)
+    .remove(sobrantes.map((respaldo) => `${usuario.id}/${respaldo.nombre}`));
+  if (error) throw new Error(traducirErrorNube(error));
+
+  return sobrantes.map((respaldo) => respaldo.nombre);
+}
 export async function registrarCopiaNubeExitosa(resultado) {
   await guardarAjustes({
     [CLAVES_AJUSTES.COPIA_NUBE_ULTIMA]: resultado?.nombre || "",

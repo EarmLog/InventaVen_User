@@ -162,6 +162,33 @@ function aplicarMovimiento(producto, movimiento) {
   const cantidad = Number(movimiento?.cantidad) || 0;
   if (!cantidad) return false;
 
+  const esTraslado = movimiento?.tipo === "traslado";
+  const haciaAlmacen = esTraslado
+    ? movimiento?.hacia === "almacen" ||
+      (!movimiento?.hacia && movimiento?.desde === "activo")
+    : movimiento?.destino === "almacen";
+
+  let deltaActivo;
+  let deltaAlmacen;
+  if (esTraslado) {
+    deltaActivo = haciaAlmacen ? -cantidad : cantidad;
+    deltaAlmacen = haciaAlmacen ? cantidad : -cantidad;
+  } else {
+    deltaActivo = haciaAlmacen ? 0 : cantidad;
+    deltaAlmacen = haciaAlmacen ? cantidad : 0;
+  }
+
+  const aplicar = (registro) => {
+    if (deltaActivo) {
+      registro.stock = redondearStock((Number(registro.stock) || 0) + deltaActivo);
+    }
+    if (deltaAlmacen) {
+      registro.stockAlmacen = redondearStock(
+        (Number(registro.stockAlmacen) || 0) + deltaAlmacen
+      );
+    }
+  };
+
   const variantes = Array.isArray(producto.variantes)
     ? producto.variantes.map((variante) => ({ ...variante }))
     : [];
@@ -171,9 +198,7 @@ function aplicarMovimiento(producto, movimiento) {
       (variante) => variante.id === movimiento.varianteId
     );
     if (indice >= 0) {
-      variantes[indice].stock = redondearStock(
-        (Number(variantes[indice].stock) || 0) + cantidad
-      );
+      aplicar(variantes[indice]);
       variantes[indice].actualizadoEn = new Date(
         Math.max(
           fechaMs(variantes[indice].actualizadoEn),
@@ -184,11 +209,17 @@ function aplicarMovimiento(producto, movimiento) {
       producto.stock = redondearStock(
         variantes.reduce((total, variante) => total + (Number(variante.stock) || 0), 0)
       );
+      producto.stockAlmacen = redondearStock(
+        variantes.reduce(
+          (total, variante) => total + (Number(variante.stockAlmacen) || 0),
+          0
+        )
+      );
       return true;
     }
   }
 
-  producto.stock = redondearStock((Number(producto.stock) || 0) + cantidad);
+  aplicar(producto);
   if (variantes.length) {
     producto.variantes = variantes;
   }

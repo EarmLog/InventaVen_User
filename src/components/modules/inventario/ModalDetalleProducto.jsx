@@ -97,11 +97,12 @@ export default function ModalDetalleProducto({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-[var(--borde)] p-3">
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
-              Stock actual
+              Stock activo
             </p>
             <p className="mt-1 text-lg font-bold">{formatearNumero(producto.stock)}</p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
-              mínimo {formatearNumero(producto.stockMinimo)}
+              almacén {formatearNumero(producto.stockAlmacen || 0)} · mín.{" "}
+              {formatearNumero(producto.stockMinimo)}
             </p>
           </div>
           <div className="rounded-xl border border-[var(--borde)] p-3">
@@ -143,6 +144,7 @@ export default function ModalDetalleProducto({
                   <th>Variante</th>
                   <th>SKU</th>
                   <th>Stock</th>
+                  <th>Almacén</th>
                   <th>Precio venta</th>
                 </tr>
               </thead>
@@ -156,6 +158,7 @@ export default function ModalDetalleProducto({
                         {variante.sku}
                       </td>
                       <td className="text-xs">{formatearNumero(variante.stock)}</td>
+                      <td className="text-xs">{formatearNumero(variante.stockAlmacen || 0)}</td>
                       <td className="text-xs">
                         {formatearVes(precios.ves)}
                         <span className="block text-[10px] text-[var(--texto-tenue)]">

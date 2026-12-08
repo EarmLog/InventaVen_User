@@ -162,6 +162,77 @@ function ContenidoPanel({ children }) {
     };
   }, [sesion, listo, refrescarPerfil, recargar]);
 
+  // Sincronización casi inmediata: sube cambios locales agrupados (~4 s) y
+  // baja cambios de otras PCs cada minuto y al volver a la ventana.
+  useEffect(() => {
+    if (!sesion || !listo) return undefined;
+    let activo = true;
+    let temporizador = null;
+    let intervalo = null;
+    let ejecutando = false;
+    let pendiente = false;
+
+    const hayConexion = async () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+      try {
+        const ajustes = await obtenerAjustes();
+        return ajustes[CLAVES_AJUSTES.MODO_CONEXION_ACTIVO] !== false;
+      } catch {
+        return false;
+      }
+    };
+
+    const programar = (retraso = 4000) => {
+      if (!activo) return;
+      if (temporizador) window.clearTimeout(temporizador);
+      temporizador = window.setTimeout(() => {
+        temporizador = null;
+        ejecutar();
+      }, retraso);
+    };
+
+    async function ejecutar() {
+      if (!activo) return;
+      if (ejecutando) {
+        pendiente = true;
+        return;
+      }
+      ejecutando = true;
+      try {
+        if (await hayConexion()) {
+          await sincronizarConSupabase().catch(() => null);
+        }
+      } finally {
+        ejecutando = false;
+        if (pendiente && activo) {
+          pendiente = false;
+          programar(1000);
+        }
+      }
+    };
+
+    const alCambiarDatos = () => programar(4000);
+    const alVolver = () => {
+      if (document.visibilityState === "visible") ejecutar();
+    };
+
+    window.addEventListener("inventaven-datos-cambiados", alCambiarDatos);
+    window.addEventListener("online", ejecutar);
+    window.addEventListener("focus", ejecutar);
+    document.addEventListener("visibilitychange", alVolver);
+    intervalo = window.setInterval(ejecutar, 60 * 1000);
+
+    return () => {
+      activo = false;
+      if (temporizador) window.clearTimeout(temporizador);
+      if (intervalo) window.clearInterval(intervalo);
+      window.removeEventListener("inventaven-datos-cambiados", alCambiarDatos);
+      window.removeEventListener("online", ejecutar);
+      window.removeEventListener("focus", ejecutar);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [sesion, listo]);
+
   useEffect(() => {
     let activo = true;
     async function leerAjustes() {

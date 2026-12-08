@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Boxes,
   Camera,
   DollarSign,
@@ -17,6 +19,7 @@ import {
   Search,
   Tag,
   Trash2,
+  Warehouse,
 } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
 import { useTasa } from "@/context/TasaContext";
@@ -30,6 +33,7 @@ import EstadoVacio from "@/components/ui/EstadoVacio";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalProducto from "@/components/modules/inventario/ModalProducto";
 import ModalRenovar from "@/components/modules/inventario/ModalRenovar";
+import ModalTraslado from "@/components/modules/inventario/ModalTraslado";
 import ModalEliminar from "@/components/modules/inventario/ModalEliminar";
 import ModalDetalleProducto from "@/components/modules/inventario/ModalDetalleProducto";
 import ModalEscanerCamara from "@/components/ui/ModalEscanerCamara";
@@ -89,17 +93,38 @@ function Miniatura({ Icono, etiqueta, valor, detalle, tono = "verde", onClick })
   );
 }
 
-export default function PaginaInventario() {
+function ContenidoInventario() {
   const { tasa } = useTasa();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const pestanaInicial = searchParams.get("pestana") === "almacen" ? "almacen" : "activo";
+  const [pestana, setPestana] = useState(pestanaInicial);
+  const esAlmacen = pestana === "almacen";
+
+  // Leemos todos los productos y ordenamos en memoria: así aparecen también
+  // los registros antiguos sin "creadoEn" (el índice antes los ocultaba).
   const productos =
-    useLiveQuery(() => (db ? db.productos.orderBy("creadoEn").reverse().toArray() : []), [], []) ||
-    [];
+    useLiveQuery(
+      () =>
+        db
+          ? db.productos.toArray().then((registros) =>
+              registros.sort(
+                (a, b) =>
+                  new Date(b.creadoEn || b.actualizadoEn || 0) -
+                  new Date(a.creadoEn || a.actualizadoEn || 0)
+              )
+            )
+          : [],
+      [],
+      []
+    ) || [];
   const [busqueda, setBusqueda] = useState("");
   const [categoria, setCategoria] = useState("todas");
   const [filtro, setFiltro] = useState("todos");
   const [modalProducto, setModalProducto] = useState(false);
   const [productoEditar, setProductoEditar] = useState(null);
   const [productoRenovar, setProductoRenovar] = useState(null);
+  const [productoTraslado, setProductoTraslado] = useState(null);
   const [productoEliminar, setProductoEliminar] = useState(null);
   const [productoDetalle, setProductoDetalle] = useState(null);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
@@ -107,6 +132,21 @@ export default function PaginaInventario() {
   const [detalleMetrica, setDetalleMetrica] = useState(null);
   const [modalPapeleria, setModalPapeleria] = useState(false);
   const [modalRecargasConfig, setModalRecargasConfig] = useState(false);
+
+  useEffect(() => {
+    setPestana(searchParams.get("pestana") === "almacen" ? "almacen" : "activo");
+  }, [searchParams]);
+
+  function cambiarPestana(valor) {
+    setPestana(valor);
+    router.replace(
+      valor === "almacen" ? "/panel/inventario?pestana=almacen" : "/panel/inventario",
+      { scroll: false }
+    );
+  }
+
+  const stockDe = (producto) =>
+    esAlmacen ? Number(producto.stockAlmacen || 0) : Number(producto.stock || 0);
 
   const categorias = useMemo(
     () => [...new Set(productos.map((producto) => producto.categoria).filter(Boolean))].sort(),
@@ -119,9 +159,9 @@ export default function PaginaInventario() {
       const coincideCategoria = categoria === "todas" || producto.categoria === categoria;
       let coincideFiltro = true;
       if (filtro === "bajo") {
-        coincideFiltro = Number(producto.stock) <= Number(producto.stockMinimo || 0);
+        coincideFiltro = stockDe(producto) <= Number(producto.stockMinimo || 0);
       } else if (filtro === "agotado") {
-        coincideFiltro = Number(producto.stock) <= 0;
+        coincideFiltro = stockDe(producto) <= 0;
       } else if (filtro === "oferta") {
         coincideFiltro = Boolean(producto.ofertaActiva);
       } else if (filtro === "inactivos") {
@@ -133,24 +173,31 @@ export default function PaginaInventario() {
         coincideFiltro
       );
     });
-  }, [productos, busqueda, categoria, filtro]);
+  }, [productos, busqueda, categoria, filtro, esAlmacen]);
 
   const valorInventarioVes = redondear(
     productos.reduce(
       (total, producto) =>
-        total + Number(producto.stock || 0) * Number(producto.precioCompraVes || 0),
+        total +
+        (Number(producto.stock || 0) + Number(producto.stockAlmacen || 0)) *
+          Number(producto.precioCompraVes || 0),
       0
     )
   );
   const valorInventarioUsd = redondear(
     productos.reduce(
       (total, producto) =>
-        total + Number(producto.stock || 0) * Number(producto.precioCompraUsd || 0),
+        total +
+        (Number(producto.stock || 0) + Number(producto.stockAlmacen || 0)) *
+          Number(producto.precioCompraUsd || 0),
       0
     )
   );
   const stockBajo = productos.filter(
-    (producto) => Number(producto.stock) <= Number(producto.stockMinimo || 0)
+    (producto) => stockDe(producto) <= Number(producto.stockMinimo || 0)
+  ).length;
+  const productosConAlmacen = productos.filter(
+    (producto) => Number(producto.stockAlmacen || 0) > 0
   ).length;
   const ofertas = productos.filter((producto) => producto.ofertaActiva).length;
   const variantes = productos.reduce(
@@ -172,6 +219,11 @@ export default function PaginaInventario() {
   function abrirRenovar(producto) {
     setProductoDetalle(null);
     setProductoRenovar(producto);
+  }
+
+  function abrirTraslado(producto) {
+    setProductoDetalle(null);
+    setProductoTraslado(producto);
   }
 
   function procesarCodigoEscaneado(codigo) {
@@ -234,6 +286,51 @@ export default function PaginaInventario() {
             Registrar producto
           </Boton>
         </div>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Ubicaciones del inventario"
+        className="flex gap-2 overflow-x-auto rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!esAlmacen}
+          onClick={() => cambiarPestana("activo")}
+          className={[
+            "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm",
+            !esAlmacen
+              ? "bg-[var(--superficie)] text-[var(--texto)] shadow-sm"
+              : "text-[var(--texto-suave)] hover:text-[var(--texto)]",
+          ].join(" ")}
+        >
+          <Boxes className="h-4 w-4" />
+          Activo
+          <span className="rounded-full bg-[var(--primario-suave)] px-1.5 py-0.5 text-[10px] text-[var(--primario-fuerte)]">
+            {formatearNumero(productos.length)}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={esAlmacen}
+          onClick={() => cambiarPestana("almacen")}
+          className={[
+            "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm",
+            esAlmacen
+              ? "bg-[var(--superficie)] text-[var(--texto)] shadow-sm"
+              : "text-[var(--texto-suave)] hover:text-[var(--texto)]",
+          ].join(" ")}
+        >
+          <Warehouse className="h-4 w-4" />
+          Almacén
+          {productosConAlmacen > 0 ? (
+            <span className="rounded-full bg-[var(--info-suave)] px-1.5 py-0.5 text-[10px] text-[var(--info)]">
+              {formatearNumero(productosConAlmacen)}
+            </span>
+          ) : null}
+        </button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -445,7 +542,11 @@ export default function PaginaInventario() {
                       producto.precioVentaVes
                     );
                     const bajoStock =
-                      Number(producto.stock) <= Number(producto.stockMinimo || 0);
+                      stockDe(producto) <= Number(producto.stockMinimo || 0);
+                    const stockMostrado = stockDe(producto);
+                    const stockOtro = esAlmacen
+                      ? Number(producto.stock || 0)
+                      : Number(producto.stockAlmacen || 0);
                     return (
                       <tr key={producto.id}>
                         <td>
@@ -492,11 +593,12 @@ export default function PaginaInventario() {
                         </td>
                         <td>
                           <p className={["text-xs font-bold", bajoStock ? "text-[var(--peligro)]" : ""].join(" ")}>
-                            {formatearNumero(producto.stock)}{" "}
+                            {formatearNumero(stockMostrado)}{" "}
                             {producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}
                           </p>
                           <p className="text-[10px] text-[var(--texto-tenue)]">
-                            mín. {formatearNumero(producto.stockMinimo)}
+                            {esAlmacen ? "activo" : "almacén"}: {formatearNumero(stockOtro)} · mín.{" "}
+                            {formatearNumero(producto.stockMinimo)}
                           </p>
                         </td>
                         <td>
@@ -569,6 +671,14 @@ export default function PaginaInventario() {
                             <Boton
                               variante="fantasma"
                               tamano="icono"
+                              title="Trasladar entre activo y almacén"
+                              onClick={() => abrirTraslado(producto)}
+                            >
+                              <ArrowLeftRight className="h-4 w-4 text-[var(--info)]" />
+                            </Boton>
+                            <Boton
+                              variante="fantasma"
+                              tamano="icono"
                               title="Editar producto"
                               onClick={() => abrirEditar(producto)}
                             >
@@ -602,7 +712,11 @@ export default function PaginaInventario() {
                 producto.precioVentaVes
               );
               const bajoStock =
-                Number(producto.stock) <= Number(producto.stockMinimo || 0);
+                stockDe(producto) <= Number(producto.stockMinimo || 0);
+              const stockMostrado = stockDe(producto);
+              const stockOtro = esAlmacen
+                ? Number(producto.stock || 0)
+                : Number(producto.stockAlmacen || 0);
               return (
                 <Tarjeta key={producto.id} className="p-3.5">
                   <div className="flex items-start justify-between gap-2">
@@ -652,8 +766,11 @@ export default function PaginaInventario() {
 
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Etiqueta variante={bajoStock ? "peligro" : "neutra"}>
-                      {formatearNumero(producto.stock)}{" "}
+                      {formatearNumero(stockMostrado)}{" "}
                       {producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}
+                    </Etiqueta>
+                    <Etiqueta variante="neutra">
+                      {esAlmacen ? "activo" : "almacén"}: {formatearNumero(stockOtro)}
                     </Etiqueta>
                     <Etiqueta variante="info">{etiquetaEmpaque(producto)}</Etiqueta>
                     {producto.visibleTienda ? (
@@ -701,6 +818,14 @@ export default function PaginaInventario() {
                         Renovar
                       </Boton>
                       <Boton
+                        variante="secundario"
+                        tamano="icono"
+                        onClick={() => abrirTraslado(producto)}
+                        title="Trasladar stock"
+                      >
+                        <ArrowLeftRight className="h-4 w-4" />
+                      </Boton>
+                      <Boton
                         variante="peligroSuave"
                         tamano="icono"
                         onClick={() => setProductoEliminar(producto)}
@@ -730,7 +855,13 @@ export default function PaginaInventario() {
         abierto={Boolean(productoRenovar)}
         producto={productoRenovar}
         tasa={tasa}
+        destinoInicial={pestana}
         onCerrar={() => setProductoRenovar(null)}
+      />
+      <ModalTraslado
+        abierto={Boolean(productoTraslado)}
+        producto={productoTraslado}
+        onCerrar={() => setProductoTraslado(null)}
       />
       <ModalEliminar
         abierto={Boolean(productoEliminar)}
@@ -757,5 +888,19 @@ export default function PaginaInventario() {
         <ConfiguracionRecargas />
       </Modal>
     </div>
+  );
+}
+
+export default function PaginaInventario() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <RefreshCw className="h-5 w-5 animate-spin text-[var(--primario)]" />
+        </div>
+      }
+    >
+      <ContenidoInventario />
+    </Suspense>
   );
 }

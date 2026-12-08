@@ -19,9 +19,10 @@ import {
   redondear,
 } from "@/lib/utilidades/formato";
 
-export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuardado }) {
+export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuardado, destinoInicial = "activo" }) {
   const [varianteId, setVarianteId] = useState("");
   const [cantidad, setCantidad] = useState("1");
+  const [destino, setDestino] = useState(destinoInicial);
   const [moneda, setMoneda] = useState("VES");
   const [costoValor, setCostoValor] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -33,20 +34,22 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
     if (!abierto || !producto) return;
     setVarianteId(producto.variantes?.length ? producto.variantes[0].id : "");
     setCantidad("1");
+    setDestino(destinoInicial === "almacen" ? "almacen" : "activo");
     setMoneda("VES");
     setCostoValor("");
     setError("");
-  }, [abierto, producto]);
+  }, [abierto, producto, destinoInicial]);
 
   if (!producto) return null;
 
+  const haciaAlmacen = destino === "almacen";
   const costo = calcularPrecioDual(costoValor, moneda, tasaUsada);
   const varianteSeleccionada = (producto.variantes || []).find(
     (variante) => variante.id === varianteId
   );
   const stockActual = varianteSeleccionada
-    ? Number(varianteSeleccionada.stock)
-    : Number(producto.stock);
+    ? Number(haciaAlmacen ? varianteSeleccionada.stockAlmacen : varianteSeleccionada.stock) || 0
+    : Number(haciaAlmacen ? producto.stockAlmacen : producto.stock) || 0;
   const nuevoStock = redondear(stockActual + limpiarNumero(cantidad, 0), 3);
 
   async function guardar() {
@@ -72,6 +75,7 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
         precioCompraUsd: costoValor ? costo.usd : null,
         precioCompraVes: costoValor ? costo.ves : null,
         tasaUsd: tasaUsada,
+        destino,
       });
       toast.success("Stock renovado correctamente.");
       onGuardado?.();
@@ -106,10 +110,20 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
       <div className="space-y-4">
         {error ? <Alerta tipo="error">{error}</Alerta> : null}
 
+        <Campo etiqueta="Registrar la renovación en" requerido>
+          <Selector
+            value={destino}
+            onChange={(evento) => setDestino(evento.target.value)}
+          >
+            <option value="activo">Activo (disponible para vender)</option>
+            <option value="almacen">Almacén (reserva)</option>
+          </Selector>
+        </Campo>
+
         <div className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 text-center">
           <div>
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
-              Stock actual
+              {haciaAlmacen ? "En almacén" : "Stock activo"}
             </p>
             <p className="text-lg font-bold">{formatearNumero(stockActual)}</p>
           </div>
@@ -137,7 +151,8 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
             >
               {producto.variantes.map((variante) => (
                 <option key={variante.id} value={variante.id}>
-                  {variante.nombre} · {variante.sku} (stock {variante.stock})
+                  {variante.nombre} · {variante.sku} (stock{" "}
+                  {haciaAlmacen ? Number(variante.stockAlmacen) || 0 : variante.stock})
                 </option>
               ))}
             </Selector>

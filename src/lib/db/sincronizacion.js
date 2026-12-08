@@ -3,6 +3,7 @@ import { contarDatosNegocio, fusionarDatos } from "./fusionDatos";
 import { generarRespaldoZip, leerDatosLocales } from "./respaldo";
 import {
   descargarRespaldoNube,
+  limpiarCopiasSincronizacion,
   listarRespaldosNube,
   nombreCopiaNube,
   registrarCopiaNubeExitosa,
@@ -186,7 +187,14 @@ export async function sincronizarConSupabase({ onProgreso } = {}) {
     });
 
     onProgreso?.("Guardando la fusión en la base local...");
-    await aplicarDatosLocales(datos);
+    // Evita que la propia fusión dispare otra sincronización en bucle.
+    const supresionPrevia = window.__INVENTAVEN_SUPRIMIR_CAMBIOS__;
+    window.__INVENTAVEN_SUPRIMIR_CAMBIOS__ = true;
+    try {
+      await aplicarDatosLocales(datos);
+    } finally {
+      window.__INVENTAVEN_SUPRIMIR_CAMBIOS__ = supresionPrevia;
+    }
     await asegurarDatosIniciales().catch(() => null);
     window.dispatchEvent(new Event("inventaven-ajustes"));
 
@@ -202,6 +210,7 @@ export async function sincronizarConSupabase({ onProgreso } = {}) {
         const subida = await subirRespaldoNube({ blob, nombre });
         copiaSubida = subida.nombre;
         await registrarCopiaNubeExitosa(subida);
+        await limpiarCopiasSincronizacion(12).catch(() => null);
       } catch (error) {
         errorSubida = error?.message || "No se pudo actualizar la copia en Supabase.";
         await registrarErrorCopiaNube(error).catch(() => null);
