@@ -46,6 +46,7 @@ export const TIPOS_ERROR_VENTA = [
 export const CATEGORIAS_SUGERIDAS = [
   "Alimentos",
   "Bebidas",
+  "Confitería",
   "Limpieza",
   "Cuidado personal",
   "Papelería",
@@ -106,6 +107,14 @@ export const SUGERENCIAS_VARIANTES = {
     "Botella 2 L",
     "Pack",
     "Caja",
+  ],
+  Confitería: [
+    "Unidad",
+    "Paquete",
+    "Bolsa",
+    "Caja",
+    "Display",
+    "Granel",
   ],
   Limpieza: ["Pequeño", "Mediano", "Grande", "Galón", "Pack", "Recarga"],
   "Cuidado personal": [
