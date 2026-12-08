@@ -136,7 +136,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
 
   const esEdicion = Boolean(producto?.id);
   const tasaUsada = Number(tasa) || Number(producto?.tasaUsd) || 0;
-  const [ajusteIva] = useLiveQuery(
+  const ajusteIva = useLiveQuery(
     () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
     [],
     null

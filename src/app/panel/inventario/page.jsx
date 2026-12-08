@@ -63,14 +63,18 @@ import {
 } from "@/lib/utilidades/formato";
 
 function tieneStockActivo(producto) {
+  if (!producto) return false;
   if ((Number(producto?.stock) || 0) > 0) return true;
-  return (producto?.variantes || []).some((variante) => (Number(variante.stock) || 0) > 0);
+  const variantes = Array.isArray(producto?.variantes) ? producto.variantes : [];
+  return variantes.some((variante) => (Number(variante?.stock) || 0) > 0);
 }
 
 function tieneStockAlmacen(producto) {
+  if (!producto) return false;
   if ((Number(producto?.stockAlmacen) || 0) > 0) return true;
-  return (producto?.variantes || []).some(
-    (variante) => (Number(variante.stockAlmacen) || 0) > 0
+  const variantes = Array.isArray(producto?.variantes) ? producto.variantes : [];
+  return variantes.some(
+    (variante) => (Number(variante?.stockAlmacen) || 0) > 0
   );
 }
 
@@ -123,16 +127,20 @@ function ContenidoInventario() {
   // los registros antiguos sin "creadoEn" (el índice antes los ocultaba).
   const productos =
     useLiveQuery(
-      () =>
-        db
-          ? db.productos.toArray().then((registros) =>
-              registros.sort(
-                (a, b) =>
-                  new Date(b.creadoEn || b.actualizadoEn || 0) -
-                  new Date(a.creadoEn || a.actualizadoEn || 0)
-              )
-            )
-          : [],
+      async () => {
+        if (!db || !db.productos) return [];
+        try {
+          const registros = await db.productos.toArray();
+          if (!Array.isArray(registros)) return [];
+          return registros.sort(
+            (a, b) =>
+              new Date(b.creadoEn || b.actualizadoEn || 0) -
+              new Date(a.creadoEn || a.actualizadoEn || 0)
+          );
+        } catch {
+          return [];
+        }
+      },
       [],
       []
     ) || [];
@@ -170,13 +178,15 @@ function ContenidoInventario() {
     esAlmacen ? Number(producto.stockAlmacen || 0) : Number(producto.stock || 0);
 
   const categorias = useMemo(
-    () => [...new Set(productos.map((producto) => producto.categoria).filter(Boolean))].sort(),
+    () => [...new Set((Array.isArray(productos) ? productos : []).map((producto) => producto?.categoria).filter(Boolean))].sort(),
     [productos]
   );
 
   const filtrados = useMemo(() => {
+    const lista = Array.isArray(productos) ? productos : [];
     const termino = busqueda.trim();
-    return productos.filter((producto) => {
+    return lista.filter((producto) => {
+      if (!producto) return false;
       const enUbicacion = esAlmacen
         ? tieneStockAlmacen(producto)
         : tieneStockActivo(producto) || !tieneStockAlmacen(producto);

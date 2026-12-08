@@ -22,8 +22,9 @@ function normalizarNombre(valor) {
 }
 
 export default function ModalDuplicados({ abierto, onCerrar }) {
-  const productos =
-    useLiveQuery(() => (db ? db.productos.toArray() : []), [], []) || [];
+  const productosRaw =
+    useLiveQuery(() => (db ? db.productos.toArray() : []), [], []);
+  const productos = Array.isArray(productosRaw) ? productosRaw : [];
   const [conservar, setConservar] = useState({});
   const [eliminando, setEliminando] = useState("");
 
