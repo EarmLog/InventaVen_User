@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Camera, ImagePlus, Plus, QrCode, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
@@ -26,6 +27,8 @@ import {
   SECUENCIAS,
   MONEDAS,
   sugerenciasParaCategoria,
+  CLAVES_AJUSTES,
+  PORCENTAJE_IVA,
 } from "@/lib/utilidades/constantes";
 import { baseSku, numeracionCorrelativa } from "@/lib/utilidades/sku";
 import {
@@ -133,6 +136,13 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
 
   const esEdicion = Boolean(producto?.id);
   const tasaUsada = Number(tasa) || Number(producto?.tasaUsd) || 0;
+  const [ajusteIva] = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
+    [],
+    null
+  );
+  const ivaActivo = ajusteIva?.valor === true;
+  const porcentajeIva = Number(PORCENTAJE_IVA) || 0;
 
   useEffect(() => {
     if (!abierto) return;
@@ -190,6 +200,12 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     : ventaManual;
 
   const ganancia = calcularGanancia(compra.usd, venta.usd, tasaUsada, compra.ves, venta.ves);
+  const totalAVenderVes = redondear((Number(venta.ves) || 0) + (Number(ganancia.gananciaVes) || 0), 2);
+  const totalConIVAVes = ivaActivo
+    ? redondear((totalAVenderVes * (Number(PORCENTAJE_IVA) || 0)) / 100, 2)
+    : 0;
+  const totalAVenderFinalVes = ivaActivo ? redondear(totalAVenderVes + totalConIVAVes, 2) : totalAVenderVes;
+  const totalAVenderFinalUsd = tasaUsada > 0 ? redondear(totalAVenderFinalVes / tasaUsada, 4) : redondear(totalAVenderFinalVes / (tasaUsada || 1), 4);
 
   function cambiarGananciaPct(valor) {
     const pct = valor;
@@ -737,9 +753,24 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                 <p className="mt-0.5 text-lg font-bold text-[var(--primario-fuerte)]">{formatearPorcentaje(modoGanancia === 'porcentaje' ? limpiarNumero(formulario.gananciaPct,0) : pctDerivado)}</p>
               </div>
               <div>
-                <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Tasa aplicada</p>
+                <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Tasa de seguridad</p>
                 <p className="mt-0.5 text-sm font-bold text-[var(--primario-fuerte)]">{tasaUsada > 0 ? formatearVes(tasaUsada) : "No disponible"}</p>
               </div>
+            </div>
+
+            <div className="mt-3 rounded-2xl border border-[var(--primario)]/25 bg-[var(--primario-suave)] p-4">
+              <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Total a vender</p>
+              <p className="mt-0.5 text-lg font-bold text-[var(--primario-fuerte)]">{formatearVes(totalAVenderFinalVes)}</p>
+              <p className="text-[11px] text-[var(--primario-fuerte)]/70">{formatearUsd(totalAVenderFinalUsd)}</p>
+              {ivaActivo ? (
+                <p className="mt-2 text-[11px] font-semibold text-[var(--primario-fuerte)]">
+                  Incluye IVA del {porcentajeIva}% (Bs. {formatearVes(totalConIVAVes)}).
+                </p>
+              ) : (
+                <p className="mt-2 text-[11px] text-[var(--primario-fuerte)]/70">
+                  Sin IVA: solo Precio + Ganancia.
+                </p>
+              )}
             </div>
           </section>
 
