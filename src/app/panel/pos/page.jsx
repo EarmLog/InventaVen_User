@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   Boxes,
   Camera,
-  Copy,
   FileSearch,
   PackageOpen,
   Printer,
@@ -80,7 +79,17 @@ export default function PaginaPOS() {
   const [ticketAbierto, setTicketAbierto] = useState(false);
 
   const activos = useMemo(
-    () => productos.filter((producto) => producto.activo !== false),
+    () =>
+      productos.filter((producto) => {
+        if (producto.activo === false) return false;
+        const stockActivo =
+          Number(producto.stock) ||
+          (producto.variantes || []).reduce(
+            (total, variante) => total + (Number(variante.stock) || 0),
+            0
+          );
+        return stockActivo > 0;
+      }),
     [productos]
   );
   const categorias = useMemo(
@@ -321,7 +330,7 @@ export default function PaginaPOS() {
     const quantity = Number(solicitud?.quantity) || 1;
     const variante = solicitud?.variante || null;
     const total = Number(solicitud?.total) || 0;
-    if (!product) return;
+    if (!product) return { ok: false, error: "No se indicó el producto." };
     try {
       const venta = await registrarVenta({
         items: [
@@ -340,8 +349,11 @@ export default function PaginaPOS() {
       toast.success(`Venta ${venta.numeroFactura} registrada.`);
       setCobrando(false);
       setFactura(venta);
+      return { ok: true, numeroFactura: venta.numeroFactura };
     } catch (error) {
-      toast.error(error?.message || "No se pudo registrar la venta.");
+      const mensaje = error?.message || "No se pudo registrar la venta.";
+      toast.error(mensaje);
+      return { ok: false, error: mensaje };
     }
   }
 
@@ -382,18 +394,10 @@ export default function PaginaPOS() {
           <Boton
             variante="secundario"
             onClick={() => setModalImpresion({ abierto: true, tipo: "impresion" })}
-            title="Registrar impresiones"
+            title="Registrar impresiones o copias"
           >
             <Printer className="h-4 w-4 text-[var(--primario)]" />
-            Impresiones
-          </Boton>
-          <Boton
-            variante="secundario"
-            onClick={() => setModalImpresion({ abierto: true, tipo: "copia" })}
-            title="Registrar copias"
-          >
-            <Copy className="h-4 w-4 text-[var(--primario)]" />
-            Copias
+            Impresiones/Copias
           </Boton>
           <Link
             href="/panel/inventario"

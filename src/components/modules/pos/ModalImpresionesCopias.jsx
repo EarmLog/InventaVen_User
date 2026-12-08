@@ -17,6 +17,11 @@ const MODOS = [
   { valor: "color", etiqueta: "Color" },
 ];
 
+const SERVICIOS = [
+  { valor: "impresion", etiqueta: "Impresión" },
+  { valor: "copia", etiqueta: "Copia" },
+];
+
 export default function ModalImpresionesCopias({
   abierto,
   onCerrar,
@@ -26,20 +31,21 @@ export default function ModalImpresionesCopias({
   const { tasa } = useTasa();
   const { perfil } = useSesion();
   const [config, setConfig] = useState(null);
+  const [tipoActual, setTipoActual] = useState(tipo);
   const [modo, setModo] = useState("bn");
   const [cantidad, setCantidad] = useState("1");
   const [notas, setNotas] = useState("");
   const [registrando, setRegistrando] = useState(false);
 
-  const esCopia = tipo === "copia";
-  const titulo = esCopia ? "Cobrar copias" : "Cobrar impresiones";
+  const esCopia = tipoActual === "copia";
 
   useEffect(() => {
     if (!abierto) return;
     obtenerConfigImpresiones().then(setConfig).catch(() => {});
+    setTipoActual(tipo);
     setCantidad("1");
     setNotas("");
-  }, [abierto]);
+  }, [abierto, tipo]);
 
   const calculo = useMemo(
     () => calcularImpresion({ modo, cantidad, config: config || {}, tasaUsd: Number(tasa) || 0 }),
@@ -50,7 +56,7 @@ export default function ModalImpresionesCopias({
     setRegistrando(true);
     try {
       const registro = await registrarImpresion({
-        tipo,
+        tipo: tipoActual,
         modo,
         cantidad,
         tasaUsd: Number(tasa) || 0,
@@ -71,11 +77,32 @@ export default function ModalImpresionesCopias({
   }
 
   return (
-    <Modal abierto={abierto} onCerrar={onCerrar} titulo={titulo} descripcion="Indica el tipo y la cantidad. El precio se toma de la configuración de inventario." ancho="md">
+    <Modal abierto={abierto} onCerrar={onCerrar} titulo="Impresiones y copias" descripcion="Elige si es impresión o copia, el color y la cantidad. El precio se toma de la configuración de inventario." ancho="md">
       <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-2">
+          {SERVICIOS.map((servicio) => {
+            const activo = tipoActual === servicio.valor;
+            return (
+              <button
+                key={servicio.valor}
+                type="button"
+                onClick={() => setTipoActual(servicio.valor)}
+                className={[
+                  "rounded-xl border px-3 py-2.5 text-sm font-semibold transition",
+                  activo
+                    ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
+                    : "border-[var(--borde)] bg-[var(--superficie)] text-[var(--texto-suave)] hover:bg-[var(--superficie-2)]",
+                ].join(" ")}
+              >
+                {servicio.etiqueta}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--texto-suave)]">Tipo</label>
+            <label className="mb-1 block text-xs font-semibold text-[var(--texto-suave)]">Color</label>
             <Selector value={modo} onChange={(e) => setModo(e.target.value)}>
               {MODOS.map((opcion) => (
                 <option key={opcion.valor} value={opcion.valor}>{opcion.etiqueta}</option>

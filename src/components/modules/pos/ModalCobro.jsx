@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   Banknote,
+  ChevronDown,
   CreditCard,
   Fingerprint,
   HandCoins,
@@ -58,6 +59,7 @@ export default function ModalCobro({
   const [clienteDireccion, setClienteDireccion] = useState("");
   const [clienteNotas, setClienteNotas] = useState("");
   const [notas, setNotas] = useState("");
+  const [avanzadoAbierto, setAvanzadoAbierto] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState("");
 
@@ -114,6 +116,7 @@ export default function ModalCobro({
     setClienteNotas("");
     setNotas("");
     setError("");
+    setAvanzadoAbierto(false);
   }, [abierto]);
 
   useEffect(() => {
@@ -278,15 +281,6 @@ export default function ModalCobro({
           ) : null}
         </div>
 
-        <div className="rounded-2xl border border-[var(--borde)] px-4 py-3">
-          <Interruptor
-            activo={Boolean(aplicarIva) && ivaActivo !== false}
-            onCambio={(v)=> { if (ivaActivo === false) return; onCambiarIva(v); }}
-            etiqueta={ivaActivo === false ? "IVA desactivado en configuración" : `Aplicar IVA (${porcentajeIva}%)`}
-            descripcion={ivaActivo === false ? "Actívalo en Configuración > Facturación e IVA si lo necesitas." : "Se suma automáticamente al total antes de confirmar el cobro."}
-          />
-        </div>
-
         <div>
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
             Método de pago
@@ -414,7 +408,7 @@ export default function ModalCobro({
                   ))}
                 </Selector>
               </Campo>
-              <Campo etiqueta="Nombre del cliente" requerido>
+              <Campo etiqueta="Nombre del cliente" requerido className="sm:col-span-2">
                 <Entrada
                   value={clienteNombre}
                   onChange={(evento) => setClienteNombre(evento.target.value)}
@@ -422,71 +416,120 @@ export default function ModalCobro({
                   maxLength={160}
                 />
               </Campo>
-              <Campo etiqueta="Teléfono">
-                <Entrada
-                  value={clienteTelefono}
-                  onChange={(evento) => setClienteTelefono(evento.target.value)}
-                  placeholder="0414-1234567"
-                  maxLength={40}
-                />
-              </Campo>
-              <Campo etiqueta="Cédula / RIF">
-                <Entrada
-                  value={clienteDocumento}
-                  onChange={(evento) => setClienteDocumento(evento.target.value)}
-                  placeholder="V-12345678"
-                  maxLength={40}
-                />
-              </Campo>
-              <Campo etiqueta="Dirección" className="sm:col-span-2">
-                <Entrada
-                  value={clienteDireccion}
-                  onChange={(evento) => setClienteDireccion(evento.target.value)}
-                  placeholder="Dirección del cliente"
-                  maxLength={200}
-                />
-              </Campo>
-              <Campo etiqueta="Notas del cliente" className="sm:col-span-2">
+            </div>
+          </div>
+        ) : null}
+
+        <div className="rounded-2xl border border-[var(--borde)]">
+          <button
+            type="button"
+            onClick={() => setAvanzadoAbierto((anterior) => !anterior)}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+          >
+            <span>
+              <span className="block text-xs font-semibold text-[var(--texto)]">
+                Más opciones
+              </span>
+              <span className="block text-[10px] text-[var(--texto-suave)]">
+                IVA, cliente y notas
+              </span>
+            </span>
+            <ChevronDown
+              className={[
+                "h-4 w-4 shrink-0 text-[var(--texto-suave)] transition-transform",
+                avanzadoAbierto ? "rotate-180" : "",
+              ].join(" ")}
+            />
+          </button>
+          {avanzadoAbierto ? (
+            <div className="space-y-3 border-t border-[var(--borde)] px-4 py-3">
+              <Interruptor
+                activo={Boolean(aplicarIva) && ivaActivo !== false}
+                onCambio={(valor) => {
+                  if (ivaActivo === false) return;
+                  onCambiarIva?.(valor);
+                }}
+                etiqueta={
+                  ivaActivo === false
+                    ? "IVA desactivado en configuración"
+                    : `Aplicar IVA (${porcentajeIva}%)`
+                }
+                descripcion={
+                  ivaActivo === false
+                    ? "Actívalo en Configuración > Facturación e IVA si lo necesitas."
+                    : "Se suma automáticamente al total antes de confirmar el cobro."
+                }
+              />
+
+              {esDeuda ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Campo etiqueta="Teléfono">
+                    <Entrada
+                      value={clienteTelefono}
+                      onChange={(evento) => setClienteTelefono(evento.target.value)}
+                      placeholder="0414-1234567"
+                      maxLength={40}
+                    />
+                  </Campo>
+                  <Campo etiqueta="Cédula / RIF">
+                    <Entrada
+                      value={clienteDocumento}
+                      onChange={(evento) => setClienteDocumento(evento.target.value)}
+                      placeholder="V-12345678"
+                      maxLength={40}
+                    />
+                  </Campo>
+                  <Campo etiqueta="Dirección" className="sm:col-span-2">
+                    <Entrada
+                      value={clienteDireccion}
+                      onChange={(evento) => setClienteDireccion(evento.target.value)}
+                      placeholder="Dirección del cliente"
+                      maxLength={200}
+                    />
+                  </Campo>
+                  <Campo etiqueta="Notas del cliente" className="sm:col-span-2">
+                    <textarea
+                      className="campo min-h-16 resize-y"
+                      value={clienteNotas}
+                      onChange={(evento) => setClienteNotas(evento.target.value)}
+                      placeholder="Referencias, contacto, observaciones..."
+                      maxLength={500}
+                    />
+                  </Campo>
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Campo etiqueta="Cliente (opcional)">
+                    <Entrada
+                      value={clienteNombre}
+                      onChange={(evento) => setClienteNombre(evento.target.value)}
+                      placeholder="Nombre o razón social"
+                      maxLength={160}
+                    />
+                  </Campo>
+                  <Campo etiqueta="Cédula / RIF (opcional)">
+                    <Entrada
+                      value={clienteDocumento}
+                      onChange={(evento) => setClienteDocumento(evento.target.value)}
+                      placeholder="V-12345678"
+                      maxLength={40}
+                    />
+                  </Campo>
+                </div>
+              )}
+
+              <Campo etiqueta="Notas de la venta (opcional)">
                 <textarea
-                  className="campo min-h-16 resize-y"
-                  value={clienteNotas}
-                  onChange={(evento) => setClienteNotas(evento.target.value)}
-                  placeholder="Referencias, contacto, observaciones..."
+                  className="campo min-h-20 resize-y"
+                  value={notas}
+                  onChange={(evento) => setNotas(evento.target.value)}
                   maxLength={500}
+                  placeholder="Referencia, observaciones del pago..."
                 />
               </Campo>
             </div>
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Campo etiqueta="Cliente (opcional)">
-              <Entrada
-                value={clienteNombre}
-                onChange={(evento) => setClienteNombre(evento.target.value)}
-                placeholder="Nombre o razón social"
-                maxLength={160}
-              />
-            </Campo>
-            <Campo etiqueta="Cédula / RIF (opcional)">
-              <Entrada
-                value={clienteDocumento}
-                onChange={(evento) => setClienteDocumento(evento.target.value)}
-                placeholder="V-12345678"
-                maxLength={40}
-              />
-            </Campo>
-          </div>
-        )}
-
-        <Campo etiqueta="Notas de la venta (opcional)">
-          <textarea
-            className="campo min-h-20 resize-y"
-            value={notas}
-            onChange={(evento) => setNotas(evento.target.value)}
-            maxLength={500}
-            placeholder="Referencia, observaciones del pago..."
-          />
-        </Campo>
+          ) : null}
+        </div>
       </div>
     </Modal>
   );

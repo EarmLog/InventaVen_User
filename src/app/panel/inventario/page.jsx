@@ -5,11 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   ArrowLeftRight,
   Boxes,
   Camera,
   DollarSign,
   Eye,
+  Files,
   PackageOpen,
   PackagePlus,
   Pencil,
@@ -22,6 +25,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
+import { trasladarTodoStock } from "@/lib/db/repositorios";
 import { useTasa } from "@/context/TasaContext";
 import { toast } from "sonner";
 import Tarjeta from "@/components/ui/Tarjeta";
@@ -29,6 +33,7 @@ import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
 import Etiqueta from "@/components/ui/Etiqueta";
+import Alerta from "@/components/ui/Alerta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalProducto from "@/components/modules/inventario/ModalProducto";
@@ -39,6 +44,7 @@ import ModalDetalleProducto from "@/components/modules/inventario/ModalDetallePr
 import ModalEscanerCamara from "@/components/ui/ModalEscanerCamara";
 import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
 import ModalConfigPapeleria from "@/components/modules/inventario/ModalConfigPapeleria";
+import ModalDuplicados from "@/components/modules/inventario/ModalDuplicados";
 import ConfiguracionRecargas from "@/components/modules/configuracion/ConfiguracionRecargas";
 import Modal from "@/components/ui/Modal";
 import { calcularGanancia, etiquetaEmpaque } from "@/lib/utilidades/precios";
@@ -55,6 +61,18 @@ import {
   redondear,
   resumenVariantes,
 } from "@/lib/utilidades/formato";
+
+function tieneStockActivo(producto) {
+  if ((Number(producto?.stock) || 0) > 0) return true;
+  return (producto?.variantes || []).some((variante) => (Number(variante.stock) || 0) > 0);
+}
+
+function tieneStockAlmacen(producto) {
+  if ((Number(producto?.stockAlmacen) || 0) > 0) return true;
+  return (producto?.variantes || []).some(
+    (variante) => (Number(variante.stockAlmacen) || 0) > 0
+  );
+}
 
 function Miniatura({ Icono, etiqueta, valor, detalle, tono = "verde", onClick }) {
   const tonos = {
@@ -132,6 +150,9 @@ function ContenidoInventario() {
   const [detalleMetrica, setDetalleMetrica] = useState(null);
   const [modalPapeleria, setModalPapeleria] = useState(false);
   const [modalRecargasConfig, setModalRecargasConfig] = useState(false);
+  const [modalDuplicados, setModalDuplicados] = useState(false);
+  const [confirmarTodo, setConfirmarTodo] = useState(null);
+  const [moviendoTodo, setMoviendoTodo] = useState(false);
 
   useEffect(() => {
     setPestana(searchParams.get("pestana") === "almacen" ? "almacen" : "activo");
@@ -156,6 +177,10 @@ function ContenidoInventario() {
   const filtrados = useMemo(() => {
     const termino = busqueda.trim();
     return productos.filter((producto) => {
+      const enUbicacion = esAlmacen
+        ? tieneStockAlmacen(producto)
+        : tieneStockActivo(producto) || !tieneStockAlmacen(producto);
+      if (!enUbicacion) return false;
       const coincideCategoria = categoria === "todas" || producto.categoria === categoria;
       let coincideFiltro = true;
       if (filtro === "bajo") {
@@ -226,6 +251,37 @@ function ContenidoInventario() {
     setProductoTraslado(producto);
   }
 
+  function solicitarPasarTodo(producto) {
+    setProductoDetalle(null);
+    setConfirmarTodo({
+      producto,
+      desde: esAlmacen ? "almacen" : "activo",
+      hacia: esAlmacen ? "activo" : "almacen",
+    });
+  }
+
+  async function confirmarPasarTodo() {
+    if (!confirmarTodo?.producto) return;
+    setMoviendoTodo(true);
+    try {
+      const resultado = await trasladarTodoStock({
+        productoId: confirmarTodo.producto.id,
+        desde: confirmarTodo.desde,
+        hacia: confirmarTodo.hacia,
+      });
+      toast.success(
+        `${confirmarTodo.producto.nombre}: ${formatearNumero(resultado.cantidad)} unidades movidas a ${
+          confirmarTodo.hacia === "almacen" ? "almacén" : "activo"
+        }.`
+      );
+      setConfirmarTodo(null);
+    } catch (error) {
+      toast.error(error?.message || "No se pudo completar el traslado.");
+    } finally {
+      setMoviendoTodo(false);
+    }
+  }
+
   function procesarCodigoEscaneado(codigo) {
     const limpio = String(codigo || "").trim();
     if (!limpio) return;
@@ -280,6 +336,10 @@ function ContenidoInventario() {
           <Boton variante="secundario" onClick={() => setModalRecargasConfig(true)}>
             <RefreshCw className="h-4 w-4" />
             Recargas
+          </Boton>
+          <Boton variante="secundario" onClick={() => setModalDuplicados(true)}>
+            <Files className="h-4 w-4" />
+            Duplicados
           </Boton>
           <Boton onClick={abrirNuevo}>
             <Plus className="h-4 w-4" />
@@ -671,7 +731,27 @@ function ContenidoInventario() {
                             <Boton
                               variante="fantasma"
                               tamano="icono"
-                              title="Trasladar entre activo y almacén"
+                              title={
+                                esAlmacen
+                                  ? "Pasar todo el producto al inventario activo"
+                                  : "Pasar todo el producto al almacén"
+                              }
+                              onClick={() => solicitarPasarTodo(producto)}
+                            >
+                              {esAlmacen ? (
+                                <ArchiveRestore className="h-4 w-4 text-[var(--advertencia)]" />
+                              ) : (
+                                <Archive className="h-4 w-4 text-[var(--advertencia)]" />
+                              )}
+                            </Boton>
+                            <Boton
+                              variante="fantasma"
+                              tamano="icono"
+                              title={
+                                esAlmacen
+                                  ? "Pasar unidades dictadas al inventario activo"
+                                  : "Pasar unidades dictadas al almacén"
+                              }
                               onClick={() => abrirTraslado(producto)}
                             >
                               <ArrowLeftRight className="h-4 w-4 text-[var(--info)]" />
@@ -820,8 +900,20 @@ function ContenidoInventario() {
                       <Boton
                         variante="secundario"
                         tamano="icono"
+                        onClick={() => solicitarPasarTodo(producto)}
+                        title={esAlmacen ? "Pasar todo a activo" : "Pasar todo a almacén"}
+                      >
+                        {esAlmacen ? (
+                          <ArchiveRestore className="h-4 w-4" />
+                        ) : (
+                          <Archive className="h-4 w-4" />
+                        )}
+                      </Boton>
+                      <Boton
+                        variante="secundario"
+                        tamano="icono"
                         onClick={() => abrirTraslado(producto)}
-                        title="Trasladar stock"
+                        title="Pasar unidades indicadas"
                       >
                         <ArrowLeftRight className="h-4 w-4" />
                       </Boton>
@@ -861,8 +953,57 @@ function ContenidoInventario() {
       <ModalTraslado
         abierto={Boolean(productoTraslado)}
         producto={productoTraslado}
+        desdeInicial={esAlmacen ? "almacen" : "activo"}
+        direccionFija
         onCerrar={() => setProductoTraslado(null)}
       />
+      <ModalDuplicados
+        abierto={modalDuplicados}
+        onCerrar={() => setModalDuplicados(false)}
+      />
+      <Modal
+        abierto={Boolean(confirmarTodo)}
+        onCerrar={() => (!moviendoTodo ? setConfirmarTodo(null) : null)}
+        titulo={
+          confirmarTodo?.hacia === "almacen"
+            ? "Pasar todo al almacén"
+            : "Pasar todo al inventario activo"
+        }
+        descripcion={confirmarTodo?.producto?.nombre || ""}
+        ancho="sm"
+        bloqueado={moviendoTodo}
+        pie={
+          <>
+            <Boton
+              variante="secundario"
+              onClick={() => setConfirmarTodo(null)}
+              disabled={moviendoTodo}
+            >
+              Cancelar
+            </Boton>
+            <Boton
+              variante={confirmarTodo?.hacia === "almacen" ? "peligro" : "exitoSuave"}
+              onClick={confirmarPasarTodo}
+              cargando={moviendoTodo}
+            >
+              <Archive className="h-4 w-4" />
+              Pasar todo
+            </Boton>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm text-[var(--texto-suave)]">
+          <p>
+            Se moverán <strong>TODAS las unidades</strong> de este producto a{" "}
+            {confirmarTodo?.hacia === "almacen" ? "el almacén" : "el inventario activo"},
+            incluidas sus variantes.
+          </p>
+          <Alerta tipo="advertencia">
+            Esta acción mueve el stock total; si solo quieres mover una parte, usa
+            “Pasar unidades”.
+          </Alerta>
+        </div>
+      </Modal>
       <ModalEliminar
         abierto={Boolean(productoEliminar)}
         producto={productoEliminar}

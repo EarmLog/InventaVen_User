@@ -1,4 +1,5 @@
 const CANTIDADES_TEXTO = {
+  un: 1,
   uno: 1,
   una: 1,
   dos: 2,
@@ -32,15 +33,18 @@ const CANTIDADES_TEXTO = {
   treinta: 30,
 };
 
-const INTENCIONES_TEXTO = [
-  "cobrar",
-  "cobro",
-  "vender",
-  "venta",
-  "agregar",
-  "sumar",
-  "comprar",
-  "compra",
+const PALABRAS_PRECIO = [
+  "precio",
+  "precios",
+  "cuanto",
+  "cuanta",
+  "cuesta",
+  "cuestan",
+  "vale",
+  "valen",
+  "cotiza",
+  "cotizacion",
+  "cotizame",
 ];
 
 function normalizar(valor) {
@@ -72,7 +76,67 @@ export function tokens(valor) {
 export function esIntencionVentaCobro(valor) {
   const texto = normalizar(valor);
   if (!texto) return false;
-  return INTENCIONES_TEXTO.some((palabra) => texto.includes(palabra));
+  return /(cobr|vend|agreg|sum|compr)/.test(texto);
+}
+
+export function esConsultaPrecio(valor) {
+  const texto = normalizar(valor);
+  if (!texto) return false;
+  return PALABRAS_PRECIO.some((palabra) =>
+    new RegExp(`\\b${palabra}\\b`).test(texto)
+  );
+}
+
+export function detectarIntencionVoz(valor) {
+  const texto = normalizar(valor);
+  if (!texto) return "desconocida";
+  if (/\b(no|cancelar|cancela|deshacer|deshace|olvidalo|espera)\b/.test(texto)) {
+    return "cancelar";
+  }
+  if (/\b(repite|repetir|repetelo|otra vez|que dijiste)\b/.test(texto)) {
+    return "repetir";
+  }
+  if (/\b(ayuda|instrucciones|como funciona|que puedo decir|comandos)\b/.test(texto)) {
+    return "ayuda";
+  }
+  if (esConsultaPrecio(texto)) return "precio";
+  if (esIntencionVentaCobro(texto)) return "venta";
+  if (/\b(si|confirmo|confirmar|dale|ok|okay|correcto|listo|exacto)\b/.test(texto)) {
+    return "confirmar";
+  }
+  return "desconocida";
+}
+
+export function extraerIndiceOpcion(valor, total = 0) {
+  const ORDINALES = {
+    primera: 1,
+    primero: 1,
+    segunda: 2,
+    segundo: 2,
+    tercera: 3,
+    tercero: 3,
+    cuarta: 4,
+    cuarto: 4,
+    quinta: 5,
+    quinto: 5,
+  };
+  const texto = normalizar(valor);
+  if (!texto) return null;
+  const numero = texto.match(/\d+/);
+  if (numero) {
+    const indice = Number(numero[0]);
+    if (indice >= 1 && (!total || indice <= total)) return indice;
+  }
+  const palabras = texto.split(" ");
+  for (const palabra of palabras) {
+    const ordinal = ORDINALES[palabra];
+    if (ordinal && (!total || ordinal <= total)) return ordinal;
+    const cantidad = CANTIDADES_TEXTO[sinPlurin(palabra)] || CANTIDADES_TEXTO[palabra];
+    if (cantidad) {
+      if (!total || cantidad <= total) return cantidad;
+    }
+  }
+  return null;
 }
 
 export function extraerCantidadDeComando(valor) {
@@ -94,10 +158,18 @@ export function extraerCantidadDeComando(valor) {
 export function extraerTextoDeProducto(valor) {
   const texto = normalizar(valor);
   const patronCantidad = new RegExp(`\\b(${Object.keys(CANTIDADES_TEXTO).join("|")})\\b`, "g");
-  const patronIntencion = new RegExp(`\\b(${INTENCIONES_TEXTO.join("|")})\\b`, "g");
+  const patronPrecio = new RegExp(`\\b(${PALABRAS_PRECIO.join("|")})\\b`, "g");
   const salida = texto
     .replace(patronCantidad, " ")
-    .replace(patronIntencion, " ")
-    .replace(/[^\w\s]/g, " ");
-  return salida.replace(/\s+/g, " ").trim();
+    .replace(patronPrecio, " ")
+    .replace(/[^\w\s]/g, " ")
+    .split(" ")
+    .filter((palabra) => {
+      if (!palabra) return false;
+      if (/(cobr|vend|agreg|sum|compr)/.test(palabra)) return false;
+      return !["de", "del", "la", "el", "los", "las", "lo", "mi", "mis", "para", "por"].includes(
+        palabra
+      );
+    });
+  return salida.join(" ").trim();
 }

@@ -49,7 +49,7 @@ function puntuar({ producto, variante }, consulta) {
   return puntuacion;
 }
 
-export function buscarProductoVoz({ texto, productos }) {
+export function buscarCandidatosVoz({ texto, productos, limite = 6 }) {
   const consulta = String(texto || "");
   const activos = (productos || []).filter((producto) => producto.activo !== false);
   const candidatos = [];
@@ -66,6 +66,20 @@ export function buscarProductoVoz({ texto, productos }) {
   }
 
   candidatos.sort((a, b) => b.puntuacion - a.puntuacion);
+
+  const vistos = new Set();
+  const unicos = [];
+  for (const candidato of candidatos) {
+    if (vistos.has(candidato.producto.id)) continue;
+    vistos.add(candidato.producto.id);
+    unicos.push(candidato);
+    if (unicos.length >= limite) break;
+  }
+  return unicos;
+}
+
+export function buscarProductoVoz({ texto, productos }) {
+  const candidatos = buscarCandidatosVoz({ texto, productos, limite: 3 });
   const mejor = candidatos[0] || null;
 
   if (!mejor) {
@@ -86,6 +100,6 @@ export function buscarProductoVoz({ texto, productos }) {
     producto: mejor.producto,
     variante: mejor.variante,
     error,
-    candidatos: candidatos.slice(0, 3),
+    candidatos,
   };
 }

@@ -507,6 +507,94 @@ export async function trasladarStock({
   return productoTrasladado;
 }
 
+export async function trasladarTodoStock({
+  productoId,
+  desde = "almacen",
+  hacia = "activo",
+}) {
+  validarBaseDatos();
+  if (desde === hacia) {
+    throw new Error("El origen y el destino del traslado deben ser diferentes.");
+  }
+  const campoDesde = desde === "almacen" ? "stockAlmacen" : "stock";
+  const campoHacia = hacia === "almacen" ? "stockAlmacen" : "stock";
+  const etiquetaOrigen = desde === "almacen" ? "el almacén" : "el activo";
+  const ahora = new Date().toISOString();
+
+  const resultado = await db.transaction(
+    "rw",
+    db.productos,
+    db.movimientos,
+    async () => {
+      const producto = await db.productos.get(productoId);
+      if (!producto) throw new Error("El producto no existe.");
+
+      let cantidadMovida = 0;
+      if (producto.variantes?.length) {
+        producto.variantes = producto.variantes.map((variante) => {
+          const disponible = Number(variante[campoDesde]) || 0;
+          if (disponible <= 0) return variante;
+          cantidadMovida += disponible;
+          return {
+            ...variante,
+            [campoDesde]: 0,
+            [campoHacia]: redondear((Number(variante[campoHacia]) || 0) + disponible, 3),
+            actualizadoEn: ahora,
+          };
+        });
+        producto.stock = redondear(
+          producto.variantes.reduce(
+            (total, variante) => total + (Number(variante.stock) || 0),
+            0
+          ),
+          3
+        );
+        producto.stockAlmacen = redondear(
+          producto.variantes.reduce(
+            (total, variante) => total + (Number(variante.stockAlmacen) || 0),
+            0
+          ),
+          3
+        );
+      } else {
+        const disponible = Number(producto[campoDesde]) || 0;
+        cantidadMovida = disponible;
+        producto[campoDesde] = 0;
+        producto[campoHacia] = redondear(disponible, 3);
+      }
+
+      if (cantidadMovida <= 0) {
+        throw new Error(`No hay unidades disponibles en ${etiquetaOrigen}.`);
+      }
+
+      producto.actualizadoEn = ahora;
+      await db.productos.put(producto);
+      await db.movimientos.add({
+        id: generarId(),
+        productoId,
+        varianteId: null,
+        tipo: "traslado",
+        desde,
+        hacia,
+        cantidad: redondear(cantidadMovida, 3),
+        todo: true,
+        fecha: ahora,
+      });
+      return { producto, cantidad: redondear(cantidadMovida, 3) };
+    }
+  );
+
+  await registrarAuditoriaSegura({
+    accion: "trasladar_stock_total",
+    entidad: "producto",
+    entidadId: productoId,
+    detalle: `${resultado.producto?.nombre || "Producto"}: ${resultado.cantidad} de ${
+      desde === "almacen" ? "almacén" : "activo"
+    } a ${hacia === "almacen" ? "almacén" : "activo"}.`,
+  });
+  return resultado;
+}
+
 export async function registrarVenta({
   items,
   tipoPago = "efectivo",

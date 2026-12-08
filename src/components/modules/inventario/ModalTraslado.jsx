@@ -12,10 +12,17 @@ import Alerta from "@/components/ui/Alerta";
 import { trasladarStock } from "@/lib/db/repositorios";
 import { formatearNumero, limpiarNumero } from "@/lib/utilidades/formato";
 
-export default function ModalTraslado({ abierto, producto, onCerrar, onGuardado }) {
+export default function ModalTraslado({
+  abierto,
+  producto,
+  desdeInicial = "almacen",
+  direccionFija = false,
+  onCerrar,
+  onGuardado,
+}) {
   const [varianteId, setVarianteId] = useState("");
   const [cantidad, setCantidad] = useState("1");
-  const [desde, setDesde] = useState("almacen");
+  const [desde, setDesde] = useState(desdeInicial);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
 
@@ -25,9 +32,9 @@ export default function ModalTraslado({ abierto, producto, onCerrar, onGuardado 
     if (!abierto || !producto) return;
     setVarianteId(producto.variantes?.length ? producto.variantes[0].id : "");
     setCantidad("1");
-    setDesde("almacen");
+    setDesde(desdeInicial);
     setError("");
-  }, [abierto, producto]);
+  }, [abierto, producto, desdeInicial]);
 
   if (!producto) return null;
 
@@ -89,7 +96,7 @@ export default function ModalTraslado({ abierto, producto, onCerrar, onGuardado 
     <Modal
       abierto={abierto}
       onCerrar={onCerrar}
-      titulo="Trasladar stock"
+      titulo="Trasladar unidades"
       descripcion={`${producto.nombre} · ${producto.sku}`}
       ancho="md"
       bloqueado={guardando}
@@ -108,12 +115,19 @@ export default function ModalTraslado({ abierto, producto, onCerrar, onGuardado 
       <div className="space-y-4">
         {error ? <Alerta tipo="error">{error}</Alerta> : null}
 
-        <Campo etiqueta="Dirección del traslado" requerido>
-          <Selector value={desde} onChange={(evento) => setDesde(evento.target.value)}>
-            <option value="almacen">Almacén → Activo (para vender)</option>
-            <option value="activo">Activo → Almacén (reservar)</option>
-          </Selector>
-        </Campo>
+        {direccionFija ? (
+          <Alerta tipo="info">
+            Se moverán unidades de {desde === "almacen" ? "almacén" : "activo"} a{" "}
+            {hacia === "almacen" ? "almacén" : "activo"}.
+          </Alerta>
+        ) : (
+          <Campo etiqueta="Dirección del traslado" requerido>
+            <Selector value={desde} onChange={(evento) => setDesde(evento.target.value)}>
+              <option value="almacen">Almacén → Activo (para vender)</option>
+              <option value="activo">Activo → Almacén (reservar)</option>
+            </Selector>
+          </Campo>
+        )}
 
         <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 text-center">
           <div>
