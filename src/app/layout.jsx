@@ -4,9 +4,13 @@ import "./globals.css";
 import { ProveedorSesion } from "@/context/SesionContext";
 import { ProveedorConfiguracion } from "@/context/ConfiguracionContext";
 import { ProveedorTema } from "@/context/TemaContext";
+import { ProveedorVoz } from "@/context/VozContext";
 import ProveedorPWA from "@/components/ui/ProveedorPWA";
 import ProveedorAccesibilidad from "@/components/proveedores/ProveedorAccesibilidad";
 import InterruptorAumento from "@/components/ui/InterruptorAumento";
+import NarradorAcciones from "@/components/proveedores/NarradorAcciones";
+import NarradorPantalla from "@/components/proveedores/NarradorPantalla";
+import BotonEscucharPantalla from "@/components/ui/BotonEscucharPantalla";
 import SesionImpersonada from "@/components/modules/auth/SesionImpersonada";
 
 const geistSans = Geist({
@@ -52,16 +56,21 @@ export default function RootLayout({ children }) {
         <ProveedorSesion>
           <ProveedorConfiguracion>
             <ProveedorTema>
-              <ProveedorPWA />
-              <ProveedorAccesibilidad />
-              <InterruptorAumento />
-              <SesionImpersonada />
-              {children}
-              <Toaster
-                position="top-right"
-                richColors
-                toastOptions={{ style: { borderRadius: "12px" } }}
-              />
+              <ProveedorVoz>
+                <NarradorAcciones />
+                <NarradorPantalla />
+                <BotonEscucharPantalla />
+                <ProveedorPWA />
+                <ProveedorAccesibilidad />
+                <InterruptorAumento />
+                <SesionImpersonada />
+                {children}
+                <Toaster
+                  position="top-right"
+                  richColors
+                  toastOptions={{ style: { borderRadius: "12px" } }}
+                />
+              </ProveedorVoz>
             </ProveedorTema>
           </ProveedorConfiguracion>
         </ProveedorSesion>

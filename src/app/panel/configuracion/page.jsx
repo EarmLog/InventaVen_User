@@ -27,6 +27,7 @@ import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
+import ConfiguracionAccesibilidad from "@/components/modules/configuracion/ConfiguracionAccesibilidad";
 import EstadoOffline from "@/components/modules/configuracion/EstadoOffline";
 import PanelDiagnostico from "@/components/modules/configuracion/PanelDiagnostico";
 import Boton from "@/components/ui/Boton";
@@ -962,6 +963,11 @@ export default function PaginaConfiguracion() {
             </button>
           </div>
         </SeccionConfiguracion>
+
+        <ConfiguracionAccesibilidad
+          abierto={seccionAbierta === "accesibilidad"}
+          onAlternar={alternarSeccion}
+        />
 
         <SeccionConfiguracion
           id="comisiones"

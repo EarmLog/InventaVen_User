@@ -144,6 +144,11 @@ export function sugerenciasParaCategoria(categoria) {
 
 export const CLAVES_AJUSTES = {
   TEMA: "tema",
+  VOZ_ACTIVA: "vozActiva",
+  VOZ_NARRAR_ACCIONES: "vozNarrarAcciones",
+  VOZ_NARRAR_PANTALLA: "vozNarrarPantalla",
+  VOZ_VELOCIDAD: "vozVelocidad",
+  VOZ_VOLUMEN: "vozVolumen",
   ACTUALIZAR_PRECIOS_AUTO: "actualizarPreciosAuto",
   TASA_USD: "tasaUsd",
   TASA_ACTUALIZADA_EN: "tasaActualizadaEn",

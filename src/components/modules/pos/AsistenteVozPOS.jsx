@@ -20,7 +20,7 @@ import {
   detenerReconocimientoVoz,
   reconocimientoVozDisponible,
 } from "@/lib/voz/reconocimientoVoz";
-import { hablarTextoVoz, detenerVoz } from "@/lib/voz/sintesisVoz";
+import { useVoz } from "@/context/VozContext";
 import {
   detectarIntencionVoz,
   extraerCantidadDeComando,
@@ -30,6 +30,10 @@ import {
 } from "@/lib/voz/comandosVenta";
 import { buscarCandidatosVoz } from "@/lib/voz/buscarProductoVoz";
 import { calcularResumenVenta } from "@/lib/voz/resumosVentas";
+import {
+  textoConfirmacionPrecio,
+  textoConfirmacionVenta,
+} from "@/lib/voz/confirmaciones";
 
 const ESTADOS = {
   INACTIVO: "inactivo",
@@ -39,7 +43,7 @@ const ESTADOS = {
 };
 
 const INSTRUCCIONES = [
-  { titulo: "Consultar precio", ejemplo: "“Precio del atún”" },
+  { titulo: "Consultar precio", ejemplo: "“Precio Doritos”" },
   { titulo: "Cobrar un producto", ejemplo: "“Cobrar tres harinas PAN”" },
   { titulo: "Confirmar la venta", ejemplo: "“Sí” o “Confirmo”" },
   { titulo: "Elegir una opción", ejemplo: "“La dos” o di el nombre" },
@@ -65,6 +69,7 @@ export default function AsistenteVozPOS({
   porcentajeIva,
   onConfirmSale,
 }) {
+  const { hablar: hablarConVoz } = useVoz();
   const [abierto, setAbierto] = useState(false);
   const [estado, setEstado] = useState(ESTADOS.INACTIVO);
   const [mensaje, setMensaje] = useState(SALUDO);
@@ -73,6 +78,7 @@ export default function AsistenteVozPOS({
   const [pendiente, setPendiente] = useState(null);
   const [solicitud, setSolicitud] = useState(null);
   const [resumen, setResumen] = useState(null);
+  const [consultaPrecio, setConsultaPrecio] = useState(null);
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(false);
 
   const instanciaRef = useRef(null);
@@ -80,6 +86,7 @@ export default function AsistenteVozPOS({
   const pendienteRef = useRef(null);
   const solicitudRef = useRef(null);
   const resumenRef = useRef(null);
+  const consultaPrecioRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -108,7 +115,7 @@ export default function AsistenteVozPOS({
     if (opciones.hablar === false) return;
     detenerReconocimientoVoz(instanciaRef.current);
     instanciaRef.current = null;
-    await hablarTextoVoz(limpio);
+    await hablarConVoz(limpio, { forzar: true });
   }
 
   async function fallar(mensajeError) {
@@ -117,10 +124,35 @@ export default function AsistenteVozPOS({
     await decir(mensajeError);
   }
 
+  function guardarConsultaPrecio(valor) {
+    consultaPrecioRef.current = valor;
+    setConsultaPrecio(valor);
+  }
+
   function reiniciarConversacion() {
     guardarPendiente(null);
     guardarSolicitud(null, null);
+    guardarConsultaPrecio(null);
     setError("");
+  }
+
+  async function solicitarConfirmacionPrecio(producto, variante) {
+    guardarConsultaPrecio({ producto, variante });
+    const pregunta = textoConfirmacionPrecio(producto, variante);
+    setEstado(ESTADOS.INACTIVO);
+    await decir(pregunta);
+  }
+
+  async function confirmarConsultaPrecio() {
+    const consulta = consultaPrecioRef.current;
+    if (!consulta) {
+      setEstado(ESTADOS.INACTIVO);
+      await decir("No tengo ninguna pregunta pendiente.");
+      return;
+    }
+    guardarConsultaPrecio(null);
+    setEstado(ESTADOS.INACTIVO);
+    await responderPrecio(consulta.producto, consulta.variante);
   }
 
   function abrirAsistente() {
@@ -132,7 +164,7 @@ export default function AsistenteVozPOS({
       setMensaje(SALUDO);
       ultimoMensajeRef.current = SALUDO;
     }
-    void hablarTextoVoz(ultimoMensajeRef.current || SALUDO);
+    void hablarConVoz(ultimoMensajeRef.current || SALUDO, { forzar: true });
   }
 
   function cerrarAsistente() {
@@ -249,17 +281,18 @@ export default function AsistenteVozPOS({
     );
     setEstado(ESTADOS.INACTIVO);
     await decir(
-      `Entendí: cobrar ${cantidadNumero} ${
-        cantidadNumero === 1 ? "unidad" : "unidades"
-      } de ${producto.nombre}${
-        variante ? ` variante ${variante.nombre}` : ""
-      } por ${formatearVes(calculado.totalVes)}. ¿Confirmas la venta?`
+      textoConfirmacionVenta({
+        producto,
+        variante,
+        cantidad: cantidadNumero,
+        totalTexto: formatearVes(calculado.totalVes),
+      })
     );
   }
 
   async function resolverOpcion(seleccion, contexto) {
     if (contexto.modo === "precio") {
-      await responderPrecio(seleccion.producto, seleccion.variante);
+      await solicitarConfirmacionPrecio(seleccion.producto, seleccion.variante);
       return;
     }
 
@@ -325,7 +358,10 @@ export default function AsistenteVozPOS({
       return;
     }
 
-    await responderPrecio(candidatos[0].producto, candidatos[0].variante);
+    await solicitarConfirmacionPrecio(
+      candidatos[0].producto,
+      candidatos[0].variante
+    );
   }
 
   async function procesarVenta(texto) {
@@ -453,6 +489,11 @@ export default function AsistenteVozPOS({
 
       const intencion = detectarIntencionVoz(texto);
       if (intencion === "confirmar") {
+        const consultaActual = consultaPrecioRef.current;
+        if (consultaActual) {
+          await confirmarConsultaPrecio();
+          return;
+        }
         await confirmarVenta();
         return;
       }
@@ -473,10 +514,14 @@ export default function AsistenteVozPOS({
         return;
       }
       if (intencion === "precio") {
+        guardarConsultaPrecio(null);
+        guardarSolicitud(null, null);
         await procesarPrecio(texto);
         return;
       }
       if (intencion === "venta") {
+        guardarConsultaPrecio(null);
+        guardarSolicitud(null, null);
         await procesarVenta(texto);
         return;
       }
@@ -566,6 +611,25 @@ export default function AsistenteVozPOS({
             </Alerta>
           ) : null}
 
+          {consultaPrecio ? (
+            <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+                Confirmación
+              </p>
+              <p className="mt-2 text-lg font-bold text-[var(--texto)]">
+                {textoConfirmacionPrecio(consultaPrecio.producto, consultaPrecio.variante)}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Boton variante="secundario" onClick={deshacer}>
+                  No
+                </Boton>
+                <Boton onClick={confirmarConsultaPrecio} disabled={procesando}>
+                  Sí, decir precio
+                </Boton>
+              </div>
+            </div>
+          ) : null}
+
           {pendiente?.opciones?.length ? (
             <div className="grid gap-2">
               {pendiente.opciones.map((opcion, indice) => (
@@ -592,6 +656,14 @@ export default function AsistenteVozPOS({
                     {solicitud.producto.nombre}
                     {solicitud.variante ? ` · ${solicitud.variante.nombre}` : ""}
                   </p>
+                  <p className="mt-1 text-sm font-semibold text-[var(--primario-fuerte)]">
+                    {textoConfirmacionVenta({
+                      producto: solicitud.producto,
+                      variante: solicitud.variante,
+                      cantidad: solicitud.cantidad,
+                      totalTexto: formatearVes(resumen.totalVes),
+                    })}
+                  </p>
                   <p className="mt-1 text-sm text-[var(--primario-fuerte)]/80">
                     Cantidad: {formatearNumero(solicitud.cantidad)}
                   </p>
@@ -615,7 +687,7 @@ export default function AsistenteVozPOS({
                 </Boton>
                 <Boton onClick={confirmarVenta} cargando={procesando}>
                   <ReceiptText className="h-4 w-4" />
-                  Confirmar venta
+                  Confirmar cobro
                 </Boton>
               </div>
             </div>
