@@ -20,6 +20,7 @@ import {
   detenerReconocimientoVoz,
   reconocimientoVozDisponible,
 } from "@/lib/voz/reconocimientoVoz";
+import { detenerVoz } from "@/lib/voz/sintesisVoz";
 import { useVoz } from "@/context/VozContext";
 import {
   detectarIntencionVoz,
