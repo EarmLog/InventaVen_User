@@ -29,7 +29,7 @@ const ENLACES = [
     Icono: HandCoins,
   },
   { href: "/panel/analisis", etiqueta: "Análisis", Icono: BarChart3 },
-  { href: "/panel/fiscal", etiqueta: "Facturación y fiscalidad", Icono: FileText },
+  { href: "/panel/fiscal", etiqueta: "Facturación", Icono: FileText },
   { href: "/panel/tienda", etiqueta: "Tienda online", Icono: Store },
   { href: "/panel/auditoria", etiqueta: "Auditoría", Icono: ShieldCheck },
   { href: "/panel/configuracion", etiqueta: "Configuración", Icono: Settings },

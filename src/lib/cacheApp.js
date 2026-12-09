@@ -16,7 +16,7 @@ export const RUTAS_CACHE_APP = [
     nombre: "Pendientes por cobrar",
   },
   { ruta: "/panel/analisis", nombre: "Análisis" },
-  { ruta: "/panel/fiscal", nombre: "Fiscalidad" },
+  { ruta: "/panel/fiscal", nombre: "Facturación" },
   { ruta: "/panel/auditoria", nombre: "Auditoría" },
   { ruta: "/panel/tienda", nombre: "Tienda online" },
   { ruta: "/panel/configuracion", nombre: "Configuración" },

@@ -27,7 +27,7 @@ const TITULOS = {
   "/panel/pos": "Punto de venta",
   "/panel/deudas-pendientes": "Deudas/Pendientes",
   "/panel/analisis": "Análisis de ventas",
-  "/panel/fiscal": "Facturación y fiscalidad",
+  "/panel/fiscal": "Facturación",
   "/panel/tienda": "Tienda online",
   "/panel/auditoria": "Auditoría",
   "/panel/configuracion": "Configuración",

@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Download, Filter, Calendar, Send, Printer, Trash2, Eye, ScrollText } from "lucide-react";
+import { FileText, Download, Filter, Calendar, Send, Printer, Trash2, Eye, ScrollText, Undo2 } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
 import {
   resumirComprobantesFiscales,
   resumirFacturacion,
   resumirCompras,
 } from "@/lib/utilidades/fiscalidad";
+import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import { eliminarCompra } from "@/lib/db/repositorios";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
 import { exportarExcelReporte, exportarPdfReporte } from "@/lib/utilidades/exportar";
@@ -27,6 +28,7 @@ import EstadoVacio from "@/components/ui/EstadoVacio";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalTicket from "@/components/modules/pos/ModalTicket";
+import ModalDevolucion from "@/components/modules/fiscal/ModalDevolucion";
 
 export default function Fiscalidad() {
   const { perfil } = useSesion();
@@ -39,6 +41,13 @@ export default function Fiscalidad() {
 
   const compras = useLiveQuery(() => (db ? db.compras.orderBy("fecha").reverse().toArray() : []), [], []) || [];
 
+  const ajusteIva = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
+    [],
+    null
+  );
+  const ivaActivo = ajusteIva?.valor === true;
+
   const [fechaInicio, setFechaInicio] = useState("");
   const [fechaFin, setFechaFin] = useState("");
   const [emitiendo, setEmitiendo] = useState(false);
@@ -46,6 +55,7 @@ export default function Fiscalidad() {
   const [detalleMetrica, setDetalleMetrica] = useState(null);
   const [facturaDetalle, setFacturaDetalle] = useState(null);
   const [ticketVenta, setTicketVenta] = useState(null);
+  const [ventaDevolucion, setVentaDevolucion] = useState(null);
 
   const ventasFiltradas = useMemo(() => {
     return ventas.filter((v) => {
@@ -279,6 +289,23 @@ export default function Fiscalidad() {
     }
   }
 
+  async function abrirDevolucion(documento) {
+    try {
+      const venta = await resolverVentaDocumento(documento);
+      if (!venta) {
+        toast.error("No se encontró la venta asociada a este comprobante.");
+        return;
+      }
+      if (venta.estado === "cancelada") {
+        toast.error("No se puede devolver una venta cancelada.");
+        return;
+      }
+      setVentaDevolucion(venta);
+    } catch (error) {
+      toast.error(error.message || "No se pudo abrir la devolución.");
+    }
+  }
+
   async function eliminarCompraRegistrada(compra) {
     try {
       await eliminarCompra(compra.id);
@@ -502,7 +529,9 @@ export default function Fiscalidad() {
           onClick={() =>
             setDetalleMetrica({
               titulo: "IVA del período",
-              descripcion: "IVA acumulado de los comprobantes válidos del período.",
+              descripcion: ivaActivo
+                ? "IVA acumulado de los comprobantes válidos del período."
+                : "El IVA está desactivado en Configuración.",
               resumen: [
                 {
                   etiqueta: "IVA en VES",
@@ -512,20 +541,25 @@ export default function Fiscalidad() {
                   etiqueta: "IVA en USD ref.",
                   valor: `${Number(resumenFiscal.ivaUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD`,
                 },
-                { etiqueta: "Tipo de IVA", valor: `${resumenFiscal.tipoIva}%` },
+                {
+                  etiqueta: "Estado del IVA",
+                  valor: ivaActivo ? `Activo (${PORCENTAJE_IVA}%)` : "Desactivado",
+                },
               ],
             })
           }
           className="p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primario)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40"
         >
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-            IVA (16%)
+            {ivaActivo ? `IVA (${PORCENTAJE_IVA}%)` : "IVA desactivado"}
           </p>
           <p className="mt-1 text-xl font-bold">
             {Number(resumenFiscal.ivaVes || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} VES
           </p>
           <p className="text-[10px] text-[var(--texto-tenue)]">
-            {Number(resumenFiscal.ivaUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+            {ivaActivo
+              ? `${Number(resumenFiscal.ivaUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD`
+              : "El IVA está desactivado en Configuración"}
           </p>
           <p className="mt-1 text-[10px] text-[var(--primario)]">Ver detalle</p>
         </Tarjeta>
@@ -697,6 +731,14 @@ export default function Fiscalidad() {
                     >
                       <ScrollText className="h-4 w-4" />
                     </Boton>
+                    <Boton
+                      variante="fantasma"
+                      tamano="icono"
+                      title="Registrar devolución"
+                      onClick={() => abrirDevolucion(item)}
+                    >
+                      <Undo2 className="h-4 w-4" />
+                    </Boton>
                   </div>
                 </div>
               </div>
@@ -724,6 +766,11 @@ export default function Fiscalidad() {
         venta={ticketVenta}
         perfil={perfil}
         onCerrar={() => setTicketVenta(null)}
+      />
+      <ModalDevolucion
+        abierto={Boolean(ventaDevolucion)}
+        venta={ventaDevolucion}
+        onCerrar={() => setVentaDevolucion(null)}
       />
     </div>
   );

@@ -23,6 +23,7 @@ import {
   precioUnitarioVariante,
 } from "@/lib/utilidades/precios";
 import { construirComprobanteFiscal } from "@/lib/utilidades/fiscalidad";
+import { recalcularTotalesVenta } from "@/lib/utilidades/ventas";
 
 function validarBaseDatos() {
   if (!db) throw new Error("La base de datos no está disponible.");
@@ -1107,6 +1108,296 @@ export async function actualizarVenta(id, cambios) {
     await db.ventas.put(actualizada);
     return actualizada;
   });
+}
+
+export async function registrarDevolucionVenta({
+  ventaId,
+  items = [],
+  motivo = "",
+} = {}) {
+  validarBaseDatos();
+  if (!ventaId) throw new Error("La venta no es válida.");
+  const solicitudes = Array.isArray(items) ? items : [];
+  if (!solicitudes.length) {
+    throw new Error("Selecciona al menos un producto a devolver.");
+  }
+
+  return db.transaction(
+    "rw",
+    db.ventas,
+    db.productos,
+    db.movimientos,
+    db.deudas,
+    db.abonos,
+    db.facturasFiscales,
+    async () => {
+      const venta = await db.ventas.get(ventaId);
+      if (!venta) throw new Error("La venta no existe.");
+      if (venta.estado === "cancelada") {
+        throw new Error("No se puede devolver una venta cancelada.");
+      }
+      const itemsVenta = Array.isArray(venta.items)
+        ? venta.items.map((item) => ({ ...item }))
+        : [];
+      if (!itemsVenta.length) {
+        throw new Error("La venta no tiene productos para devolver.");
+      }
+
+      const ahora = new Date().toISOString();
+      const detalleDevolucion = [];
+
+      for (const solicitud of solicitudes) {
+        const cantidad = Math.max(0, Number(solicitud?.cantidad) || 0);
+        if (cantidad <= 0) continue;
+        const indice = itemsVenta.findIndex(
+          (item) =>
+            item.productoId === solicitud.productoId &&
+            (item.varianteId || null) === (solicitud.varianteId || null)
+        );
+        if (indice === -1) {
+          throw new Error("Uno de los productos no pertenece a esta venta.");
+        }
+        const item = itemsVenta[indice];
+        const disponible = Number(item.cantidad) || 0;
+        if (cantidad > disponible + 0.0001) {
+          throw new Error(
+            `No puedes devolver más de ${disponible} unidad(es) de "${item.nombre}".`
+          );
+        }
+
+        const descuento = Number(item.descuentoPorcentaje) || 0;
+        const totalLineaUsd = redondear(
+          (Number(item.precioUnitarioUsd) || 0) * cantidad * (1 - descuento / 100)
+        );
+        const totalLineaVes = redondear(
+          (Number(item.precioUnitarioVes) || 0) * cantidad * (1 - descuento / 100)
+        );
+        const costoLineaUsd = redondear(
+          (Number(item.costoUnitarioUsd) || 0) * cantidad
+        );
+
+        const nuevaCantidad = redondear(disponible - cantidad, 3);
+        if (nuevaCantidad <= 0) {
+          itemsVenta.splice(indice, 1);
+        } else {
+          item.cantidad = nuevaCantidad;
+          item.subtotalUsd = redondear(
+            (Number(item.precioUnitarioUsd) || 0) * nuevaCantidad
+          );
+          item.subtotalVes = redondear(
+            (Number(item.precioUnitarioVes) || 0) * nuevaCantidad
+          );
+          item.totalLineaUsd = redondear(
+            item.subtotalUsd * (1 - descuento / 100)
+          );
+          item.totalLineaVes = redondear(
+            item.subtotalVes * (1 - descuento / 100)
+          );
+          item.costoTotalUsd = redondear(
+            (Number(item.costoUnitarioUsd) || 0) * nuevaCantidad
+          );
+        }
+
+        const producto = await db.productos.get(item.productoId);
+        if (producto) {
+          if (item.varianteId) {
+            const variantes = (producto.variantes || []).map((variante) =>
+              variante.id === item.varianteId
+                ? {
+                    ...variante,
+                    stock: redondear(
+                      (Number(variante.stock) || 0) + cantidad,
+                      3
+                    ),
+                    actualizadoEn: ahora,
+                  }
+                : variante
+            );
+            producto.variantes = variantes;
+            producto.stock = redondear(
+              variantes.reduce(
+                (total, variante) => total + (Number(variante.stock) || 0),
+                0
+              ),
+              3
+            );
+          } else {
+            producto.stock = redondear(
+              (Number(producto.stock) || 0) + cantidad,
+              3
+            );
+          }
+          producto.actualizadoEn = ahora;
+          await db.productos.put(producto);
+        }
+
+        await db.movimientos.add({
+          id: generarId(),
+          productoId: item.productoId,
+          varianteId: item.varianteId || null,
+          tipo: "devolucion",
+          cantidad,
+          ventaId,
+          fecha: ahora,
+        });
+
+        detalleDevolucion.push({
+          productoId: item.productoId,
+          varianteId: item.varianteId || null,
+          nombre: item.nombre,
+          variante: item.variante || null,
+          sku: item.sku,
+          cantidad,
+          precioUnitarioUsd: Number(item.precioUnitarioUsd) || 0,
+          precioUnitarioVes: Number(item.precioUnitarioVes) || 0,
+          descuentoPorcentaje: descuento,
+          totalLineaUsd,
+          totalLineaVes,
+          costoTotalUsd: costoLineaUsd,
+        });
+      }
+
+      if (!detalleDevolucion.length) {
+        throw new Error("Indica al menos una cantidad mayor a cero para devolver.");
+      }
+
+      const totales = recalcularTotalesVenta(itemsVenta, venta);
+      const baseDevolucionUsd = redondear(
+        detalleDevolucion.reduce(
+          (total, linea) => total + linea.totalLineaUsd,
+          0
+        )
+      );
+      const baseDevolucionVes = redondear(
+        detalleDevolucion.reduce(
+          (total, linea) => total + linea.totalLineaVes,
+          0
+        )
+      );
+      const porcentajeIva = Number(venta.porcentajeIva) || 0;
+      const ivaDevolucionUsd = redondear(
+        (baseDevolucionUsd * porcentajeIva) / 100
+      );
+      const ivaDevolucionVes = redondear(
+        (baseDevolucionVes * porcentajeIva) / 100
+      );
+
+      const devolucion = {
+        id: generarId(),
+        fecha: ahora,
+        motivo: limpiarTexto(motivo, 500),
+        items: detalleDevolucion,
+        baseUsd: baseDevolucionUsd,
+        baseVes: baseDevolucionVes,
+        ivaUsd: ivaDevolucionUsd,
+        ivaVes: ivaDevolucionVes,
+        totalUsd: redondear(baseDevolucionUsd + ivaDevolucionUsd),
+        totalVes: redondear(baseDevolucionVes + ivaDevolucionVes),
+      };
+
+      const actualizada = {
+        ...venta,
+        ...totales,
+        items: itemsVenta,
+        devoluciones: [...(venta.devoluciones || []), devolucion],
+        actualizadoEn: ahora,
+        historialEdiciones: [
+          ...(venta.historialEdiciones || []),
+          {
+            fecha: ahora,
+            campos: ["devolucion"],
+            detalle: `Devolución ${devolucion.id}`,
+          },
+        ],
+      };
+
+      if (venta.deudaId) {
+        const deuda = await db.deudas.get(venta.deudaId);
+        if (deuda) {
+          const abonos = await db.abonos
+            .where("deudaId")
+            .equals(deuda.id)
+            .toArray();
+          const abonadoUsd = redondear(
+            abonos.reduce(
+              (total, abono) => total + (Number(abono.montoUsd) || 0),
+              0
+            )
+          );
+          const abonadoVes = redondear(
+            abonos.reduce(
+              (total, abono) => total + (Number(abono.montoVes) || 0),
+              0
+            )
+          );
+          const capitalUsd = totales.totalUsd;
+          const capitalVes = totales.totalVes;
+          const saldoUsd = Math.max(0, redondear(capitalUsd - abonadoUsd, 4));
+          const saldoVes = Math.max(0, redondear(capitalVes - abonadoVes));
+          const porcentajeComision =
+            Number(deuda.comisionCasheaPorcentaje) || 0;
+          const comisionUsd =
+            deuda.origen === "cashea"
+              ? redondear((capitalUsd * porcentajeComision) / 100)
+              : 0;
+          const comisionVes =
+            deuda.origen === "cashea"
+              ? redondear((capitalVes * porcentajeComision) / 100)
+              : 0;
+          await db.deudas.put({
+            ...deuda,
+            capitalUsd,
+            capitalVes,
+            saldoUsd,
+            saldoVes,
+            comisionCasheaUsd: comisionUsd,
+            comisionCasheaVes: comisionVes,
+            netoCasheaUsd: redondear(capitalUsd - comisionUsd),
+            netoCasheaVes: redondear(capitalVes - comisionVes),
+            estado:
+              saldoUsd <= 0.0001 && saldoVes <= 0.01
+                ? "pagada"
+                : abonadoUsd > 0 || abonadoVes > 0
+                  ? "parcial"
+                  : "pendiente",
+            actualizadoEn: ahora,
+          });
+        }
+      }
+
+      const facturas = await db.facturasFiscales
+        .where("ventaId")
+        .equals(venta.id)
+        .toArray();
+      if (facturas.length) {
+        const comprobante = construirComprobanteFiscal(actualizada, "venta");
+        for (const factura of facturas) {
+          if (factura.tipo && factura.tipo !== "venta") continue;
+          await db.facturasFiscales.put({
+            ...factura,
+            baseImponibleUsd: comprobante.baseImponibleUsd,
+            baseImponibleVes: comprobante.baseImponibleVes,
+            ivaUsd: comprobante.ivaUsd,
+            ivaVes: comprobante.ivaVes,
+            igtfUsd: comprobante.igtfUsd,
+            igtfVes: comprobante.igtfVes,
+            cargoPuntoPct: comprobante.cargoPuntoPct,
+            cargoPuntoUsd: comprobante.cargoPuntoUsd,
+            cargoPuntoVes: comprobante.cargoPuntoVes,
+            totalUsd: comprobante.totalUsd,
+            totalVes: comprobante.totalVes,
+            totalCobradoUsd: comprobante.totalCobradoUsd,
+            totalCobradoVes: comprobante.totalCobradoVes,
+            tasaBcv: comprobante.tasaBcv,
+            actualizadoEn: ahora,
+          });
+        }
+      }
+
+      await db.ventas.put(actualizada);
+      return { venta: actualizada, devolucion };
+    }
+  );
 }
 
 function resumirCambioPrecio(anterior, nuevo) {

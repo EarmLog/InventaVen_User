@@ -4,17 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeft, HandCoins, TriangleAlert } from "lucide-react";
+import { ArrowLeft, HandCoins, TriangleAlert, Users } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
 import { esVentaReportada } from "@/lib/utilidades/ventas";
 import Deudores from "@/components/modules/deudores/Deudores";
 import Pendientes from "@/components/modules/pendientes/Pendientes";
+import Clientes from "@/components/modules/clientes/Clientes";
 
 export default function DeudasPendientes({ pestanaInicial = "deudas" }) {
   const router = useRouter();
-  const [pestana, setPestana] = useState(
-    pestanaInicial === "pendientes" ? "pendientes" : "deudas"
-  );
+  const pestanaValida = ["deudas", "pendientes", "clientes"].includes(pestanaInicial)
+    ? pestanaInicial
+    : "deudas";
+  const [pestana, setPestana] = useState(pestanaValida);
 
   const deudasActivas =
     useLiveQuery(
@@ -31,17 +33,23 @@ export default function DeudasPendientes({ pestanaInicial = "deudas" }) {
       [],
       0
     ) || 0;
+  const totalClientes =
+    useLiveQuery(() => (db ? db.clientes.count() : 0), [], 0) || 0;
 
   useEffect(() => {
-    setPestana(pestanaInicial === "pendientes" ? "pendientes" : "deudas");
+    setPestana(
+      ["deudas", "pendientes", "clientes"].includes(pestanaInicial)
+        ? pestanaInicial
+        : "deudas"
+    );
   }, [pestanaInicial]);
 
   function cambiarPestana(valor) {
     setPestana(valor);
     router.replace(
-      valor === "pendientes"
-        ? "/panel/deudas-pendientes?pestana=pendientes"
-        : "/panel/deudas-pendientes",
+      valor === "deudas"
+        ? "/panel/deudas-pendientes"
+        : `/panel/deudas-pendientes?pestana=${valor}`,
       { scroll: false }
     );
   }
@@ -109,10 +117,36 @@ export default function DeudasPendientes({ pestanaInicial = "deudas" }) {
             </span>
           ) : null}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pestana === "clientes"}
+          onClick={() => cambiarPestana("clientes")}
+          className={[
+            "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm",
+            pestana === "clientes"
+              ? "bg-[var(--superficie)] text-[var(--texto)] shadow-sm"
+              : "text-[var(--texto-suave)] hover:text-[var(--texto)]",
+          ].join(" ")}
+        >
+          <Users className="h-4 w-4" />
+          Clientes
+          {totalClientes > 0 ? (
+            <span className="rounded-full bg-[var(--primario-suave)] px-1.5 py-0.5 text-[10px] text-[var(--primario-fuerte)]">
+              {totalClientes}
+            </span>
+          ) : null}
+        </button>
       </div>
 
       <div role="tabpanel">
-        {pestana === "deudas" ? <Deudores /> : <Pendientes />}
+        {pestana === "deudas" ? (
+          <Deudores />
+        ) : pestana === "pendientes" ? (
+          <Pendientes />
+        ) : (
+          <Clientes />
+        )}
       </div>
     </div>
   );
