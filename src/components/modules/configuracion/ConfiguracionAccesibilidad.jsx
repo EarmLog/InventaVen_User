@@ -159,7 +159,7 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
                 void guardarValor(CLAVES_AJUSTES.VOZ_VOLUMEN, Number(evento.target.value))
               }
             >
-              {VOLUMES.map((opcion) => (
+              {VOLUMENES.map((opcion) => (
                 <option key={opcion.valor} value={String(opcion.valor)}>
                   {opcion.etiqueta}
                 </option>
