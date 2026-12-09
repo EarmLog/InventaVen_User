@@ -20,8 +20,8 @@ import {
   QrCode,
   RefreshCw,
   Search,
-  Tag,
   Trash2,
+  TrendingUp,
   Warehouse,
 } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
@@ -228,13 +228,31 @@ function ContenidoInventario() {
       0
     )
   );
+  // Valor total de inventario = costo de compra + ganancia de venta (precio de venta)
+  const valorVentaVes = redondear(
+    productos.reduce(
+      (total, producto) =>
+        total +
+        (Number(producto.stock || 0) + Number(producto.stockAlmacen || 0)) *
+          Number(producto.precioVentaVes || 0),
+      0
+    )
+  );
+  const valorVentaUsd = redondear(
+    productos.reduce(
+      (total, producto) =>
+        total +
+        (Number(producto.stock || 0) + Number(producto.stockAlmacen || 0)) *
+          Number(producto.precioVentaUsd || 0),
+      0
+    )
+  );
   const stockBajo = productos.filter(
     (producto) => stockDe(producto) <= Number(producto.stockMinimo || 0)
   ).length;
   const productosConAlmacen = productos.filter(
     (producto) => Number(producto.stockAlmacen || 0) > 0
   ).length;
-  const ofertas = productos.filter((producto) => producto.ofertaActiva).length;
   const variantes = productos.reduce(
     (total, producto) => total + (producto.variantes?.length || 0),
     0
@@ -423,14 +441,14 @@ function ContenidoInventario() {
         />
         <Miniatura
           Icono={DollarSign}
-          etiqueta="Valor de inventario"
+          etiqueta="Valor costo total de inventario"
           valor={formatearVes(valorInventarioVes)}
           detalle={formatearUsd(valorInventarioUsd)}
           tono="azul"
           onClick={() =>
             setDetalleMetrica({
-              titulo: "Valor de inventario",
-              descripcion: "Valor estimado del stock según el costo de compra registrado.",
+              titulo: "Valor costo total de inventario",
+              descripcion: "Valor del stock según el costo de compra registrado.",
               resumen: [
                 { etiqueta: "Valor en Bs", valor: formatearVes(valorInventarioVes) },
                 { etiqueta: "Valor en USD", valor: formatearUsd(valorInventarioUsd) },
@@ -445,14 +463,36 @@ function ContenidoInventario() {
           }
         />
         <Miniatura
+          Icono={TrendingUp}
+          etiqueta="Valor total inventario"
+          valor={formatearVes(valorVentaVes)}
+          detalle={formatearUsd(valorVentaUsd)}
+          tono="verde"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Valor total inventario",
+              descripcion:
+                "Costo de compra más la ganancia que se obtiene al vender el stock actual.",
+              resumen: [
+                { etiqueta: "Valor en Bs", valor: formatearVes(valorVentaVes) },
+                { etiqueta: "Valor en USD", valor: formatearUsd(valorVentaUsd) },
+                {
+                  etiqueta: "Ganancia estimada en Bs",
+                  valor: formatearVes(redondear(valorVentaVes - valorInventarioVes)),
+                },
+              ],
+            })
+          }
+        />
+        <Miniatura
           Icono={AlertTriangle}
-          etiqueta="Stock bajo / agotado"
+          etiqueta="Bajo/Agotados"
           valor={formatearNumero(stockBajo)}
           detalle="Según el stock mínimo configurado"
           tono={stockBajo ? "ambar" : "verde"}
           onClick={() =>
             setDetalleMetrica({
-              titulo: "Stock bajo / agotado",
+              titulo: "Bajo/Agotados",
               descripcion: "Productos que alcanzaron o están por debajo de su stock mínimo.",
               resumen: [
                 { etiqueta: "Productos en alerta", valor: formatearNumero(stockBajo) },
@@ -468,32 +508,6 @@ function ContenidoInventario() {
                   valor: `${formatearNumero(producto.stock || 0)} und. · mínimo ${formatearNumero(
                     producto.stockMinimo || 0
                   )}`,
-                })),
-            })
-          }
-        />
-        <Miniatura
-          Icono={Tag}
-          etiqueta="Con oferta"
-          valor={formatearNumero(ofertas)}
-          detalle="Descuentos automáticos en el POS"
-          tono="violeta"
-          onClick={() =>
-            setDetalleMetrica({
-              titulo: "Productos con oferta",
-              descripcion: "Productos con descuento automático activo en el punto de venta.",
-              resumen: [
-                { etiqueta: "Con oferta", valor: formatearNumero(ofertas) },
-                { etiqueta: "Productos totales", valor: formatearNumero(productos.length) },
-              ],
-              detalles: productos
-                .filter((producto) => producto.ofertaActiva)
-                .slice(0, 10)
-                .map((producto) => ({
-                  etiqueta: producto.nombre,
-                  valor: producto.ofertaPorcentaje
-                    ? `${formatearNumero(producto.ofertaPorcentaje)}% de descuento`
-                    : "Oferta activa",
                 })),
             })
           }
