@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Download, Filter, Calendar, Send, Printer, Trash2, Eye, ScrollText, Undo2 } from "lucide-react";
+import { FileText, Download, Filter, Calendar, Send, Printer, Trash2, Eye, ScrollText, Settings2, Ban } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
 import {
+  esComprobanteFiscal,
   resumirComprobantesFiscales,
   resumirFacturacion,
   resumirCompras,
 } from "@/lib/utilidades/fiscalidad";
+import { esVentaEnAnalisis } from "@/lib/utilidades/ventas";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import { eliminarCompra } from "@/lib/db/repositorios";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
@@ -28,7 +30,8 @@ import EstadoVacio from "@/components/ui/EstadoVacio";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
 import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalTicket from "@/components/modules/pos/ModalTicket";
-import ModalDevolucion from "@/components/modules/fiscal/ModalDevolucion";
+import ModalGestionFactura from "@/components/modules/fiscal/ModalGestionFactura";
+import ModalAccionTicket from "@/components/modules/fiscal/ModalAccionTicket";
 
 export default function Fiscalidad() {
   const { perfil } = useSesion();
@@ -55,7 +58,8 @@ export default function Fiscalidad() {
   const [detalleMetrica, setDetalleMetrica] = useState(null);
   const [facturaDetalle, setFacturaDetalle] = useState(null);
   const [ticketVenta, setTicketVenta] = useState(null);
-  const [ventaDevolucion, setVentaDevolucion] = useState(null);
+  const [ventaGestion, setVentaGestion] = useState(null);
+  const [accionTicket, setAccionTicket] = useState(null);
 
   const ventasFiltradas = useMemo(() => {
     return ventas.filter((v) => {
@@ -88,15 +92,33 @@ export default function Fiscalidad() {
   }, [compras, fechaInicio, fechaFin]);
 
   const resumenCompras = useMemo(() => resumirCompras(comprasFiltradas), [comprasFiltradas]);
-
-  const resumen = useMemo(() => resumirFacturacion(ventasFiltradas), [ventasFiltradas]);
-  const resumenComprobantes = useMemo(
-    () => resumirComprobantesFiscales(facturasFiltradas),
-    [facturasFiltradas]
+  const ventasPorId = useMemo(
+    () => new Map(ventas.map((venta) => [venta.id, venta])),
+    [ventas]
   );
-  const usaFacturas = facturasFiltradas.length > 0;
+
+  const facturasValidas = useMemo(
+    () =>
+      facturasFiltradas.filter((factura) => {
+        if (!factura.ventaId) return true;
+        const venta = ventasPorId.get(factura.ventaId);
+        return !venta || esVentaEnAnalisis(venta);
+      }),
+    [facturasFiltradas, ventasPorId]
+  );
+  const ventasValidas = useMemo(
+    () => ventasFiltradas.filter((venta) => esComprobanteFiscal(venta)),
+    [ventasFiltradas]
+  );
+
+  const resumen = useMemo(() => resumirFacturacion(ventasValidas), [ventasValidas]);
+  const resumenComprobantes = useMemo(
+    () => resumirComprobantesFiscales(facturasValidas),
+    [facturasValidas]
+  );
+  const usaFacturas = facturasValidas.length > 0;
   const resumenFiscal = usaFacturas ? resumenComprobantes : resumen;
-  const documentosFiscales = usaFacturas ? facturasFiltradas : ventasFiltradas;
+  const documentosFiscales = usaFacturas ? facturasValidas : ventasValidas;
   const periodoTexto = `${fechaInicio || "Inicio"} al ${fechaFin || "Hoy"}`;
 
   const filasReporte = useMemo(
@@ -289,20 +311,37 @@ export default function Fiscalidad() {
     }
   }
 
-  async function abrirDevolucion(documento) {
+  async function abrirGestion(documento) {
     try {
       const venta = await resolverVentaDocumento(documento);
       if (!venta) {
         toast.error("No se encontró la venta asociada a este comprobante.");
         return;
       }
-      if (venta.estado === "cancelada") {
-        toast.error("No se puede devolver una venta cancelada.");
+      if (venta.estado !== "completada") {
+        toast.error("Solo se pueden gestionar ventas completadas.");
         return;
       }
-      setVentaDevolucion(venta);
+      setVentaGestion(venta);
     } catch (error) {
-      toast.error(error.message || "No se pudo abrir la devolución.");
+      toast.error(error.message || "No se pudo abrir la gestión de la factura.");
+    }
+  }
+
+  async function abrirAccionTicket(documento, accion) {
+    try {
+      const venta = await resolverVentaDocumento(documento);
+      if (!venta) {
+        toast.error("No se encontró la venta asociada a este comprobante.");
+        return;
+      }
+      if (venta.estado !== "completada") {
+        toast.error("Solo se pueden cancelar o eliminar ventas completadas.");
+        return;
+      }
+      setAccionTicket({ accion, venta });
+    } catch (error) {
+      toast.error(error.message || "No se pudo abrir la acción del ticket.");
     }
   }
 
@@ -688,7 +727,7 @@ export default function Fiscalidad() {
         )}
       </Tarjeta>
 
-      {facturasFiltradas.length === 0 && ventasFiltradas.length === 0 ? (
+      {documentosFiscales.length === 0 ? (
         <EstadoVacio
           icono={FileText}
           titulo="Sin registros fiscales en este rango"
@@ -698,51 +737,80 @@ export default function Fiscalidad() {
         <Tarjeta className="p-4">
           <h3 className="text-sm font-bold mb-3">Detalle de comprobantes en el período</h3>
           <div className="space-y-2">
-            {(facturasFiltradas.length > 0 ? facturasFiltradas : ventasFiltradas).slice(0, 30).map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0"
-              >
-                <div>
-                  <p className="font-semibold">{item.numeroFactura || item.codigo || "Comprobante local"}</p>
-                  <p className="text-[10px] text-[var(--texto-suave)]">{item.fecha}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
-                    {item.tipo || "venta"}
-                  </span>
-                  <span className="font-semibold">
-                    {Number(item.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
-                  </span>
-                  <div className="flex items-center gap-0.5">
-                    <Boton
-                      variante="fantasma"
-                      tamano="icono"
-                      title="Ver detalle de la factura"
-                      onClick={() => abrirDetalleFactura(item)}
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Boton>
-                    <Boton
-                      variante="fantasma"
-                      tamano="icono"
-                      title="Ver ticket 58mm"
-                      onClick={() => abrirTicketFactura(item)}
-                    >
-                      <ScrollText className="h-4 w-4" />
-                    </Boton>
-                    <Boton
-                      variante="fantasma"
-                      tamano="icono"
-                      title="Registrar devolución"
-                      onClick={() => abrirDevolucion(item)}
-                    >
-                      <Undo2 className="h-4 w-4" />
-                    </Boton>
+            {documentosFiscales.slice(0, 30).map((item) => {
+              const ventaAsociada = Array.isArray(item.items)
+                ? item
+                : item.ventaId
+                  ? ventasPorId.get(item.ventaId)
+                  : null;
+              const tieneDeuda = Boolean(item.deudaId || ventaAsociada?.deudaId);
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0"
+                >
+                  <div>
+                    <p className="font-semibold">{item.numeroFactura || item.codigo || "Comprobante local"}</p>
+                    <p className="text-[10px] text-[var(--texto-suave)]">{item.fecha}</p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
+                      {item.tipo || "venta"}
+                    </span>
+                    {tieneDeuda ? (
+                      <span className="rounded-full bg-[var(--advertencia-suave)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--advertencia)]">
+                        Deuda
+                      </span>
+                    ) : null}
+                    <span className="font-semibold">
+                      {Number(item.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      <Boton
+                        variante="fantasma"
+                        tamano="icono"
+                        title="Ver detalle de la factura"
+                        onClick={() => abrirDetalleFactura(item)}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Boton>
+                      <Boton
+                        variante="fantasma"
+                        tamano="icono"
+                        title="Ver ticket 58mm"
+                        onClick={() => abrirTicketFactura(item)}
+                      >
+                        <ScrollText className="h-4 w-4" />
+                      </Boton>
+                      <Boton
+                        variante="fantasma"
+                        tamano="icono"
+                        title="Gestionar factura"
+                        onClick={() => abrirGestion(item)}
+                      >
+                        <Settings2 className="h-4 w-4" />
+                      </Boton>
+                      <Boton
+                        variante="fantasma"
+                        tamano="icono"
+                        title="Cancelar ticket"
+                        onClick={() => abrirAccionTicket(item, "cancelar")}
+                      >
+                        <Ban className="h-4 w-4" />
+                      </Boton>
+                      <Boton
+                        variante="fantasma"
+                        tamano="icono"
+                        title="Eliminar ticket"
+                        onClick={() => abrirAccionTicket(item, "eliminar")}
+                      >
+                        <Trash2 className="h-4 w-4 text-[var(--peligro)]" />
+                      </Boton>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Tarjeta>
       )}
@@ -767,10 +835,16 @@ export default function Fiscalidad() {
         perfil={perfil}
         onCerrar={() => setTicketVenta(null)}
       />
-      <ModalDevolucion
-        abierto={Boolean(ventaDevolucion)}
-        venta={ventaDevolucion}
-        onCerrar={() => setVentaDevolucion(null)}
+      <ModalGestionFactura
+        abierto={Boolean(ventaGestion)}
+        venta={ventaGestion}
+        onCerrar={() => setVentaGestion(null)}
+      />
+      <ModalAccionTicket
+        abierto={Boolean(accionTicket)}
+        accion={accionTicket?.accion || "cancelar"}
+        venta={accionTicket?.venta || null}
+        onCerrar={() => setAccionTicket(null)}
       />
     </div>
   );

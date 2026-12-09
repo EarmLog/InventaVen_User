@@ -1070,15 +1070,27 @@ export async function renovarVentaReportada(id) {
 
 export async function eliminarVentaReportada(id) {
   validarBaseDatos();
-  return db.transaction("rw", db.ventas, async () => {
-    const venta = await db.ventas.get(id);
-    if (!venta) throw new Error("La venta no existe.");
-    if (venta.estado !== "reportada") {
-      throw new Error("Solo se pueden eliminar ventas reportadas.");
+  return db.transaction(
+    "rw",
+    db.ventas,
+    db.facturasFiscales,
+    db.deudas,
+    db.abonos,
+    async () => {
+      const venta = await db.ventas.get(id);
+      if (!venta) throw new Error("La venta no existe.");
+      if (venta.estado !== "reportada") {
+        throw new Error("Solo se pueden eliminar ventas reportadas.");
+      }
+      const deuda = await validarDeudaSinAbonosEnTransaccion(venta);
+      if (deuda) {
+        await db.deudas.delete(deuda.id);
+      }
+      await db.facturasFiscales.where("ventaId").equals(venta.id).delete();
+      await db.ventas.delete(id);
+      return venta;
     }
-    await db.ventas.delete(id);
-    return venta;
-  });
+  );
 }
 
 export async function actualizarVenta(id, cambios) {
@@ -1108,6 +1120,403 @@ export async function actualizarVenta(id, cambios) {
     await db.ventas.put(actualizada);
     return actualizada;
   });
+}
+
+async function reponerStockVentaEnTransaccion(venta, tipoMovimiento, ahora) {
+  const items = Array.isArray(venta.items) ? venta.items : [];
+  for (const item of items) {
+    const cantidad = Number(item.cantidad) || 0;
+    if (cantidad <= 0) continue;
+    const producto = await db.productos.get(item.productoId);
+    if (producto) {
+      if (item.varianteId) {
+        const variantes = (producto.variantes || []).map((variante) =>
+          variante.id === item.varianteId
+            ? {
+                ...variante,
+                stock: redondear((Number(variante.stock) || 0) + cantidad, 3),
+                actualizadoEn: ahora,
+              }
+            : variante
+        );
+        producto.variantes = variantes;
+        producto.stock = redondear(
+          variantes.reduce(
+            (total, variante) => total + (Number(variante.stock) || 0),
+            0
+          ),
+          3
+        );
+      } else {
+        producto.stock = redondear(
+          (Number(producto.stock) || 0) + cantidad,
+          3
+        );
+      }
+      producto.actualizadoEn = ahora;
+      await db.productos.put(producto);
+    }
+    await db.movimientos.add({
+      id: generarId(),
+      productoId: item.productoId,
+      varianteId: item.varianteId || null,
+      tipo: tipoMovimiento,
+      cantidad,
+      ventaId: venta.id,
+      fecha: ahora,
+    });
+  }
+}
+
+async function validarDeudaSinAbonosEnTransaccion(venta) {
+  if (!venta.deudaId) return null;
+  const deuda = await db.deudas.get(venta.deudaId);
+  if (!deuda) return null;
+  const abonos = await db.abonos.where("deudaId").equals(deuda.id).count();
+  if (abonos > 0) {
+    throw new Error(
+      "La deuda asociada tiene abonos registrados. Resuélvela desde Deudores antes de cancelar o eliminar el ticket."
+    );
+  }
+  return deuda;
+}
+
+export async function cancelarVentaTicket(ventaId, { motivo = "" } = {}) {
+  validarBaseDatos();
+  if (!ventaId) throw new Error("La venta no es válida.");
+
+  const actualizada = await db.transaction(
+    "rw",
+    db.ventas,
+    db.productos,
+    db.movimientos,
+    db.deudas,
+    db.abonos,
+    db.facturasFiscales,
+    async () => {
+      const venta = await db.ventas.get(ventaId);
+      if (!venta) throw new Error("La venta no existe.");
+      if (venta.estado === "cancelada") {
+        throw new Error("Esta venta ya está cancelada.");
+      }
+      if (venta.estado === "eliminada") {
+        throw new Error("Esta venta ya fue eliminada.");
+      }
+
+      const deuda = await validarDeudaSinAbonosEnTransaccion(venta);
+      const ahora = new Date().toISOString();
+      const motivoTexto = limpiarTexto(motivo, 500);
+
+      await reponerStockVentaEnTransaccion(venta, "cancelacion", ahora);
+
+      if (deuda) {
+        await db.deudas.delete(deuda.id);
+      }
+
+      const facturas = await db.facturasFiscales
+        .where("ventaId")
+        .equals(venta.id)
+        .toArray();
+      for (const factura of facturas) {
+        await db.facturasFiscales.put({
+          ...factura,
+          estado: "anulada",
+          anuladaEn: ahora,
+          motivoAnulacion: motivoTexto,
+          actualizadoEn: ahora,
+        });
+      }
+
+      const registro = {
+        ...venta,
+        estado: "cancelada",
+        deudaId: null,
+        deudaCanceladaId: deuda?.id || venta.deudaId || null,
+        canceladaEn: ahora,
+        motivoCancelacion: motivoTexto,
+        actualizadoEn: ahora,
+        historialEdiciones: [
+          ...(venta.historialEdiciones || []),
+          { fecha: ahora, campos: ["estado"], detalle: "Ticket cancelado" },
+        ],
+      };
+      await db.ventas.put(registro);
+      return registro;
+    }
+  );
+
+  await registrarAuditoriaSegura({
+    accion: "cancelar_ticket",
+    entidad: "venta",
+    entidadId: actualizada.id,
+    detalle: `${actualizada.numeroFactura || actualizada.codigo} cancelada por ${Number(actualizada.totalUsd || 0).toFixed(2)} USD.`,
+  });
+  return actualizada;
+}
+
+export async function eliminarVentaTicket(ventaId, { motivo = "" } = {}) {
+  validarBaseDatos();
+  if (!ventaId) throw new Error("La venta no es válida.");
+
+  const eliminada = await db.transaction(
+    "rw",
+    db.ventas,
+    db.productos,
+    db.movimientos,
+    db.deudas,
+    db.abonos,
+    db.facturasFiscales,
+    async () => {
+      const venta = await db.ventas.get(ventaId);
+      if (!venta) throw new Error("La venta no existe.");
+      if (venta.estado === "eliminada") {
+        throw new Error("Esta venta ya fue eliminada.");
+      }
+
+      const deuda = await validarDeudaSinAbonosEnTransaccion(venta);
+      const ahora = new Date().toISOString();
+
+      await reponerStockVentaEnTransaccion(venta, "eliminacion", ahora);
+
+      if (deuda) {
+        await db.deudas.delete(deuda.id);
+      }
+
+      await db.facturasFiscales
+        .where("ventaId")
+        .equals(venta.id)
+        .delete();
+      await db.ventas.delete(venta.id);
+      return { ...venta, motivoEliminacion: limpiarTexto(motivo, 500) };
+    }
+  );
+
+  await registrarAuditoriaSegura({
+    accion: "eliminar_ticket",
+    entidad: "venta",
+    entidadId: eliminada.id,
+    detalle: `${eliminada.numeroFactura || eliminada.codigo} eliminada permanentemente por ${Number(eliminada.totalUsd || 0).toFixed(2)} USD.`,
+  });
+  return eliminada;
+}
+
+export async function marcarVentaPendiente(
+  ventaId,
+  { tipo = "otro", nota = "" } = {}
+) {
+  validarBaseDatos();
+  if (!ventaId) throw new Error("La venta no es válida.");
+  const tipoValido = TIPOS_ERROR_VENTA.some(
+    (registro) => registro.valor === tipo
+  )
+    ? tipo
+    : "otro";
+
+  const actualizada = await db.transaction("rw", db.ventas, async () => {
+    const venta = await db.ventas.get(ventaId);
+    if (!venta) throw new Error("La venta no existe.");
+    if (venta.estado === "reportada") {
+      throw new Error("Esta venta ya se encuentra pendiente.");
+    }
+    if (venta.estado !== "completada") {
+      throw new Error("Solo se pueden marcar como pendientes las ventas completadas.");
+    }
+    if (venta.deudaId) {
+      throw new Error(
+        "Esta venta ya tiene una deuda asociada. Gestiona la deuda desde Deudores."
+      );
+    }
+
+    const ahora = new Date().toISOString();
+    const registro = {
+      ...venta,
+      estado: "reportada",
+      reporte: {
+        tipo: tipoValido,
+        nota: limpiarTexto(nota, 500),
+        origen: "facturacion",
+        reportadaEn: ahora,
+      },
+      actualizadoEn: ahora,
+      historialEdiciones: [
+        ...(venta.historialEdiciones || []),
+        { fecha: ahora, campos: ["estado"], detalle: "Enviada a pendientes" },
+      ],
+    };
+    await db.ventas.put(registro);
+    return registro;
+  });
+
+  await registrarAuditoriaSegura({
+    accion: "marcar_venta_pendiente",
+    entidad: "venta",
+    entidadId: actualizada.id,
+    detalle: `${actualizada.numeroFactura || actualizada.codigo} enviada a pendientes.`,
+  });
+  return actualizada;
+}
+
+export async function convertirVentaEnDeuda(
+  ventaId,
+  {
+    clienteId = null,
+    clienteNuevo = null,
+    origen = "fiado",
+    nota = "",
+  } = {}
+) {
+  validarBaseDatos();
+  if (!ventaId) throw new Error("La venta no es válida.");
+  const origenValido = ORIGENES_DEUDA.some(
+    (registro) => registro.valor === origen
+  )
+    ? origen
+    : "fiado";
+  const ajustes = await obtenerAjustes();
+  const comisionCasheaPorcentaje = Math.min(
+    100,
+    Math.max(0, Number(ajustes?.[CLAVES_AJUSTES.COMISION_CASHEA]) || 0)
+  );
+
+  const resultado = await db.transaction(
+    "rw",
+    db.clientes,
+    db.deudas,
+    db.ventas,
+    db.secuencias,
+    async () => {
+      const venta = await db.ventas.get(ventaId);
+      if (!venta) throw new Error("La venta no existe.");
+      if (venta.estado !== "completada") {
+        throw new Error("Solo se pueden convertir ventas completadas en deuda.");
+      }
+      if (venta.deudaId) {
+        throw new Error("Esta venta ya tiene una deuda asociada.");
+      }
+      const deudaExistente = await db.deudas
+        .where("ventaId")
+        .equals(venta.id)
+        .first();
+      if (deudaExistente) {
+        throw new Error("Esta venta ya está vinculada a una deuda.");
+      }
+
+      const capitalUsd = redondear(Number(venta.totalUsd) || 0, 4);
+      const capitalVes = redondear(Number(venta.totalVes) || 0);
+      if (capitalUsd <= 0 || capitalVes <= 0) {
+        throw new Error("El total de la venta no es válido para registrar la deuda.");
+      }
+      const tasa = Number(venta.tasaUsd) || 0;
+      if (tasa <= 0) {
+        throw new Error("La venta no tiene una tasa de cambio válida.");
+      }
+
+      const ahora = new Date().toISOString();
+      let idCliente = clienteId || venta.clienteId || null;
+      const datosCliente =
+        clienteNuevo ||
+        (!idCliente && venta.clienteNombre
+          ? {
+              nombre: venta.clienteNombre,
+              documento: venta.clienteDocumento,
+            }
+          : null);
+      const existente = idCliente ? await db.clientes.get(idCliente) : null;
+      const nombre = limpiarTexto(datosCliente?.nombre || existente?.nombre, 160);
+      if (!nombre) {
+        throw new Error("Selecciona o registra un cliente para la deuda.");
+      }
+      if (!idCliente) idCliente = generarId();
+
+      await db.clientes.put({
+        ...(existente || {}),
+        id: idCliente,
+        nombre,
+        telefono: limpiarTexto(
+          datosCliente?.telefono ?? existente?.telefono,
+          40
+        ),
+        documento: limpiarTexto(
+          datosCliente?.documento ?? existente?.documento ?? venta.clienteDocumento,
+          40
+        ),
+        direccion: limpiarTexto(
+          datosCliente?.direccion ?? existente?.direccion,
+          200
+        ),
+        notas: existente?.notas || "",
+        creadoEn: existente?.creadoEn || ahora,
+        actualizadoEn: ahora,
+      });
+
+      const secuencia = await siguienteSecuenciaEnTransaccion(
+        SECUENCIAS.DEUDAS,
+        6
+      );
+      const comisionUsd =
+        origenValido === "cashea"
+          ? redondear((capitalUsd * comisionCasheaPorcentaje) / 100)
+          : 0;
+      const comisionVes =
+        origenValido === "cashea"
+          ? redondear((capitalVes * comisionCasheaPorcentaje) / 100)
+          : 0;
+      const deuda = {
+        id: generarId(),
+        codigo: `DEU-${secuencia.codigo}`,
+        ventaId: venta.id,
+        clienteId: idCliente,
+        origen: origenValido,
+        estado: "pendiente",
+        capitalUsd,
+        capitalVes,
+        saldoUsd: capitalUsd,
+        saldoVes: capitalVes,
+        comisionCasheaPorcentaje:
+          origenValido === "cashea" ? comisionCasheaPorcentaje : 0,
+        comisionCasheaUsd: comisionUsd,
+        comisionCasheaVes: comisionVes,
+        netoCasheaUsd: redondear(capitalUsd - comisionUsd),
+        netoCasheaVes: redondear(capitalVes - comisionVes),
+        tasaUsd: tasa,
+        fecha: venta.fecha || ahora,
+        nota: limpiarTexto(nota, 500),
+        creadoEn: ahora,
+        actualizadoEn: ahora,
+      };
+      await db.deudas.add(deuda);
+
+      const ventaActualizada = {
+        ...venta,
+        tipoPagoAnterior: venta.tipoPago,
+        tipoPago: "deuda",
+        esCredito: true,
+        origenCredito: origenValido,
+        clienteId: idCliente,
+        clienteNombre: nombre,
+        clienteDocumento: limpiarTexto(
+          datosCliente?.documento ?? existente?.documento ?? venta.clienteDocumento,
+          40
+        ),
+        deudaId: deuda.id,
+        actualizadoEn: ahora,
+        historialEdiciones: [
+          ...(venta.historialEdiciones || []),
+          { fecha: ahora, campos: ["tipoPago", "deudaId"], detalle: "Venta convertida en deuda" },
+        ],
+      };
+      await db.ventas.put(ventaActualizada);
+      return { venta: ventaActualizada, deuda };
+    }
+  );
+
+  await registrarAuditoriaSegura({
+    accion: "convertir_venta_en_deuda",
+    entidad: "venta",
+    entidadId: resultado.venta.id,
+    detalle: `${resultado.venta.numeroFactura || resultado.venta.codigo} convertida en deuda ${resultado.deuda.codigo}.`,
+  });
+  return resultado;
 }
 
 export async function registrarDevolucionVenta({
