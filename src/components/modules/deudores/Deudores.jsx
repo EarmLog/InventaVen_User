@@ -40,6 +40,7 @@ import {
 } from "@/lib/utilidades/formato";
 import ModalAbono from "./ModalAbono";
 import ModalCliente from "./ModalCliente";
+import ModalDeuda from "./ModalDeuda";
 import ModalDetalleDeuda from "./ModalDetalleDeuda";
 import ModalSaldar from "./ModalSaldar";
 
@@ -69,6 +70,7 @@ export default function Deudores() {
   const [origen, setOrigen] = useState("todos");
   const [modalCliente, setModalCliente] = useState(false);
   const [clienteEditando, setClienteEditando] = useState(null);
+  const [modalDeuda, setModalDeuda] = useState(false);
   const [deudaDetalle, setDeudaDetalle] = useState(null);
   const [deudaAbono, setDeudaAbono] = useState(null);
   const [deudaSaldar, setDeudaSaldar] = useState(null);
@@ -260,10 +262,16 @@ export default function Deudores() {
               </Selector>
             </Campo>
           </div>
-          <Boton variante="exitoSuave" onClick={() => abrirCliente()}>
-            <Plus className="h-4 w-4" />
-            Nuevo cliente
-          </Boton>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Boton variante="primario" onClick={() => setModalDeuda(true)}>
+              <HandCoins className="h-4 w-4" />
+              Nueva deuda
+            </Boton>
+            <Boton variante="exitoSuave" onClick={() => abrirCliente()}>
+              <Plus className="h-4 w-4" />
+              Nuevo cliente
+            </Boton>
+          </div>
         </div>
       </Tarjeta>
 
@@ -541,6 +549,11 @@ export default function Deudores() {
         abierto={modalCliente}
         cliente={clienteEditando}
         onCerrar={() => setModalCliente(false)}
+      />
+      <ModalDeuda
+        abierto={modalDeuda}
+        clientes={clientes}
+        onCerrar={() => setModalDeuda(false)}
       />
       <ModalDetalleDeuda
         abierto={Boolean(deudaDetalle)}

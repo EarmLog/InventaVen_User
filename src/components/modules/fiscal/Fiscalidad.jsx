@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { FileText, Download, Filter, Calendar, Send, Printer, Trash2 } from "lucide-react";
+import { FileText, Download, Filter, Calendar, Send, Printer, Trash2, Eye, ScrollText } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
 import {
   resumirComprobantesFiscales,
@@ -25,6 +25,8 @@ import Entrada from "@/components/ui/Entrada";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
+import ModalFactura from "@/components/modules/pos/ModalFactura";
+import ModalTicket from "@/components/modules/pos/ModalTicket";
 
 export default function Fiscalidad() {
   const { perfil } = useSesion();
@@ -42,6 +44,8 @@ export default function Fiscalidad() {
   const [emitiendo, setEmitiendo] = useState(false);
   const [nivelFiscal, setNivelFiscal] = useState("B");
   const [detalleMetrica, setDetalleMetrica] = useState(null);
+  const [facturaDetalle, setFacturaDetalle] = useState(null);
+  const [ticketVenta, setTicketVenta] = useState(null);
 
   const ventasFiltradas = useMemo(() => {
     return ventas.filter((v) => {
@@ -237,6 +241,41 @@ export default function Fiscalidad() {
       toast.success("Comprobante de compra enviado a imprimir.");
     } catch (error) {
       toast.error(error.message || "No se pudo imprimir la compra.");
+    }
+  }
+
+  async function resolverVentaDocumento(documento) {
+    if (!documento) return null;
+    if (Array.isArray(documento.items)) return documento;
+    if (documento.ventaId && db) {
+      return (await db.ventas.get(documento.ventaId)) || null;
+    }
+    return null;
+  }
+
+  async function abrirDetalleFactura(documento) {
+    try {
+      const venta = await resolverVentaDocumento(documento);
+      if (!venta) {
+        toast.error("No se encontró la venta asociada a este comprobante.");
+        return;
+      }
+      setFacturaDetalle(venta);
+    } catch (error) {
+      toast.error(error.message || "No se pudo abrir el detalle de la factura.");
+    }
+  }
+
+  async function abrirTicketFactura(documento) {
+    try {
+      const venta = await resolverVentaDocumento(documento);
+      if (!venta) {
+        toast.error("No se encontró la venta asociada a este comprobante.");
+        return;
+      }
+      setTicketVenta(venta);
+    } catch (error) {
+      toast.error(error.message || "No se pudo abrir el ticket.");
     }
   }
 
@@ -641,6 +680,24 @@ export default function Fiscalidad() {
                   <span className="font-semibold">
                     {Number(item.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
                   </span>
+                  <div className="flex items-center gap-0.5">
+                    <Boton
+                      variante="fantasma"
+                      tamano="icono"
+                      title="Ver detalle de la factura"
+                      onClick={() => abrirDetalleFactura(item)}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </Boton>
+                    <Boton
+                      variante="fantasma"
+                      tamano="icono"
+                      title="Ver ticket 58mm"
+                      onClick={() => abrirTicketFactura(item)}
+                    >
+                      <ScrollText className="h-4 w-4" />
+                    </Boton>
+                  </div>
                 </div>
               </div>
             ))}
@@ -655,6 +712,18 @@ export default function Fiscalidad() {
         descripcion={detalleMetrica?.descripcion}
         resumen={detalleMetrica?.resumen || []}
         detalles={detalleMetrica?.detalles || []}
+      />
+      <ModalFactura
+        abierto={Boolean(facturaDetalle)}
+        venta={facturaDetalle}
+        perfil={perfil}
+        onCerrar={() => setFacturaDetalle(null)}
+      />
+      <ModalTicket
+        abierto={Boolean(ticketVenta)}
+        venta={ticketVenta}
+        perfil={perfil}
+        onCerrar={() => setTicketVenta(null)}
       />
     </div>
   );

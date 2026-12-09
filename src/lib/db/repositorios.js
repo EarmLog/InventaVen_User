@@ -1489,6 +1489,129 @@ export async function listarAbonos(deudaId = null) {
   return registros.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
 }
 
+export async function registrarDeudaManual({
+  clienteId = null,
+  clienteNuevo = null,
+  monto,
+  moneda = "VES",
+  origen = "fiado",
+  fecha = null,
+  nota = "",
+  tasaUsd = 0,
+} = {}) {
+  validarBaseDatos();
+  const montoNumero = Math.max(0, Number(monto) || 0);
+  if (montoNumero <= 0) {
+    throw new Error("El monto de la deuda debe ser mayor a cero.");
+  }
+  const tasa = Math.max(0, Number(tasaUsd) || 0);
+  if (tasa <= 0) {
+    throw new Error("Necesitas una tasa válida para registrar la deuda.");
+  }
+  const monedaValida = moneda === "USD" ? "USD" : "VES";
+  const origenValido = ORIGENES_DEUDA.some((registro) => registro.valor === origen)
+    ? origen
+    : "fiado";
+  const capitalUsd = redondear(
+    monedaValida === "USD" ? montoNumero : montoNumero / tasa,
+    4
+  );
+  const capitalVes = redondear(
+    monedaValida === "VES" ? montoNumero : montoNumero * tasa
+  );
+  if (capitalUsd <= 0 || capitalVes <= 0) {
+    throw new Error("El monto de la deuda no es válido.");
+  }
+
+  const ajustes = await obtenerAjustes();
+  const comisionCasheaPorcentaje = Math.min(
+    100,
+    Math.max(0, Number(ajustes?.[CLAVES_AJUSTES.COMISION_CASHEA]) || 0)
+  );
+
+  const ahora = new Date().toISOString();
+  const fechaDeuda = fecha ? new Date(fecha).toISOString() : ahora;
+
+  return db.transaction(
+    "rw",
+    db.clientes,
+    db.deudas,
+    db.secuencias,
+    async () => {
+      let idCliente = clienteId || clienteNuevo?.id || null;
+      if (!idCliente && clienteNuevo?.nombre) {
+        idCliente = generarId();
+      }
+      if (!idCliente) {
+        throw new Error("Selecciona o registra un cliente para la deuda.");
+      }
+      const existente = await db.clientes.get(idCliente);
+      const nombre = limpiarTexto(clienteNuevo?.nombre || existente?.nombre, 160);
+      if (!nombre) {
+        throw new Error("El nombre del cliente es obligatorio.");
+      }
+      await db.clientes.put({
+        ...(existente || {}),
+        id: idCliente,
+        nombre,
+        telefono: limpiarTexto(
+          clienteNuevo?.telefono ?? existente?.telefono,
+          40
+        ),
+        documento: limpiarTexto(
+          clienteNuevo?.documento ?? existente?.documento,
+          40
+        ),
+        direccion: limpiarTexto(
+          clienteNuevo?.direccion ?? existente?.direccion,
+          200
+        ),
+        notas: existente?.notas || "",
+        creadoEn: existente?.creadoEn || ahora,
+        actualizadoEn: ahora,
+      });
+
+      const secuencia = await siguienteSecuenciaEnTransaccion(
+        SECUENCIAS.DEUDAS,
+        6
+      );
+      const comisionUsd =
+        origenValido === "cashea"
+          ? redondear((capitalUsd * comisionCasheaPorcentaje) / 100)
+          : 0;
+      const comisionVes =
+        origenValido === "cashea"
+          ? redondear((capitalVes * comisionCasheaPorcentaje) / 100)
+          : 0;
+      const registro = {
+        id: generarId(),
+        codigo: `DEU-${secuencia.codigo}`,
+        ventaId: null,
+        clienteId: idCliente,
+        origen: origenValido,
+        estado: "pendiente",
+        capitalUsd,
+        capitalVes,
+        saldoUsd: capitalUsd,
+        saldoVes: capitalVes,
+        comisionCasheaPorcentaje:
+          origenValido === "cashea" ? comisionCasheaPorcentaje : 0,
+        comisionCasheaUsd: comisionUsd,
+        comisionCasheaVes: comisionVes,
+        netoCasheaUsd: redondear(capitalUsd - comisionUsd),
+        netoCasheaVes: redondear(capitalVes - comisionVes),
+        tasaUsd: tasa,
+        fecha: fechaDeuda,
+        nota: limpiarTexto(nota, 500),
+        creadoEn: ahora,
+        actualizadoEn: ahora,
+      };
+      await db.deudas.add(registro);
+      return registro;
+    }
+  );
+}
+
 export async function registrarAbono({
   deudaId,
   monto,

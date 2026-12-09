@@ -1,12 +1,6 @@
 import { formatearUsd, formatearVes } from "./formato";
 
-export async function imprimirTicketTermico(venta, negocio = {}) {
-  const anchoTicket = "58mm";
-  const ventanaImpresion = window.open("", "_blank", "width=300,height=600");
-  if (!ventanaImpresion) {
-    throw new Error("Permite las ventanas emergentes (pop-ups) para imprimir el ticket.");
-  }
-
+export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir = true } = {}) {
   const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -114,15 +108,26 @@ export async function imprimirTicketTermico(venta, negocio = {}) {
     <div>InventaVen · Sistema POS Offline</div>
   </div>
 
-  <script>
+  ${autoImprimir
+    ? `<script>
     window.onload = function() {
       window.print();
       window.setTimeout(() => window.close(), 500);
     };
-  </script>
+  </script>`
+    : ""}
 </body>
 </html>`;
 
+  return html;
+}
+
+export async function imprimirTicketTermico(venta, negocio = {}) {
+  const ventanaImpresion = window.open("", "_blank", "width=300,height=600");
+  if (!ventanaImpresion) {
+    throw new Error("Permite las ventanas emergentes (pop-ups) para imprimir el ticket.");
+  }
+  const html = construirTicketTermicoHTML(venta, negocio, { autoImprimir: true });
   ventanaImpresion.document.open();
   ventanaImpresion.document.write(html);
   ventanaImpresion.document.close();

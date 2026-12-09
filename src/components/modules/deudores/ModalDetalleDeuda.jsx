@@ -196,6 +196,12 @@ export default function ModalDetalleDeuda({
             </div>
           </Bloque>
 
+          {datos.nota ? (
+            <Bloque titulo="Nota de la deuda" icono={ReceiptText}>
+              <p className="text-xs text-[var(--texto-suave)]">{datos.nota}</p>
+            </Bloque>
+          ) : null}
+
           <Bloque titulo="Venta asociada" icono={ReceiptText}>
             {venta ? (
               <div className="space-y-3">
