@@ -17,7 +17,7 @@ const CONFIGURACION = {
   cancelar: {
     titulo: "Cancelar ticket",
     descripcion:
-      "El ticket quedará anulado para auditoría. Se repone el stock y la factura deja de contar en análisis y facturación.",
+      "El ticket quedará anulado para auditoría. Se repone el stock y la factura deja de contar en análisis y cierre de caja.",
     etiquetaBoton: "Cancelar ticket",
     variante: "peligroSuave",
     Icono: Ban,
@@ -27,7 +27,7 @@ const CONFIGURACION = {
   eliminar: {
     titulo: "Eliminar ticket",
     descripcion:
-      "La venta y su factura se borrarán definitivamente. Se repone el stock y el comprobante deja de contar en análisis y facturación.",
+      "La venta y su factura se borrarán definitivamente. Se repone el stock y el comprobante deja de contar en análisis y cierre de caja.",
     etiquetaBoton: "Eliminar definitivamente",
     variante: "peligro",
     Icono: Trash2,

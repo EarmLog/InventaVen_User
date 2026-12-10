@@ -12,6 +12,7 @@ import {
   Download,
   HardDrive,
   KeyRound,
+  Landmark,
   LogOut,
   Moon,
   RefreshCw,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/db/respaldoNube";
 import {
   guardarAjuste,
+  guardarAjustes,
   listarProductos,
   recalcularPreciosYSaldosForzados,
 } from "@/lib/db/repositorios";
@@ -68,6 +70,7 @@ import {
   validarTelefonoVe,
 } from "@/lib/seguridad/validaciones";
 import {
+  BASES_RESERVA_FISCAL,
   CLAVES_AJUSTES,
   SUFIJOS_LEGALES_VE,
   TIPOS_CUENTA,
@@ -155,6 +158,16 @@ export default function PaginaConfiguracion() {
   const [comisionRecargas, setComisionRecargas] = useState("20");
   const [cargoPunto, setCargoPunto] = useState("0");
   const [guardandoComisiones, setGuardandoComisiones] = useState(false);
+  const [reservaIvaActiva, setReservaIvaActiva] = useState(false);
+  const [reservaIvaPorcentaje, setReservaIvaPorcentaje] = useState("100");
+  const [reservaIvaBase, setReservaIvaBase] = useState("iva_neto");
+  const [reservaIslrActiva, setReservaIslrActiva] = useState(false);
+  const [reservaIslrPorcentaje, setReservaIslrPorcentaje] = useState("0");
+  const [reservaIslrBase, setReservaIslrBase] = useState("ganancia");
+  const [reservaMunicipalActiva, setReservaMunicipalActiva] = useState(false);
+  const [reservaMunicipalPorcentaje, setReservaMunicipalPorcentaje] = useState("0");
+  const [reservaMunicipalBase, setReservaMunicipalBase] = useState("ventas");
+  const [guardandoReservas, setGuardandoReservas] = useState(false);
   const ajustesInicializados = useRef(false);
 
   useEffect(() => {
@@ -218,6 +231,15 @@ export default function PaginaConfiguracion() {
     setIvaActivo(ajustes[CLAVES_AJUSTES.IVA_ACTIVO] === true);
     setComisionRecargas(String(Number(ajustes[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 20)));
     setCargoPunto(String(Number(ajustes[CLAVES_AJUSTES.CARGO_PUNTO_PCT] ?? 0)));
+    setReservaIvaActiva(ajustes[CLAVES_AJUSTES.RESERVA_IVA_ACTIVA] === true);
+    setReservaIvaPorcentaje(String(Number(ajustes[CLAVES_AJUSTES.RESERVA_IVA_PORCENTAJE] ?? 100)));
+    setReservaIvaBase(ajustes[CLAVES_AJUSTES.RESERVA_IVA_BASE] || "iva_neto");
+    setReservaIslrActiva(ajustes[CLAVES_AJUSTES.RESERVA_ISLR_ACTIVA] === true);
+    setReservaIslrPorcentaje(String(Number(ajustes[CLAVES_AJUSTES.RESERVA_ISLR_PORCENTAJE] ?? 0)));
+    setReservaIslrBase(ajustes[CLAVES_AJUSTES.RESERVA_ISLR_BASE] || "ganancia");
+    setReservaMunicipalActiva(ajustes[CLAVES_AJUSTES.RESERVA_MUNICIPAL_ACTIVA] === true);
+    setReservaMunicipalPorcentaje(String(Number(ajustes[CLAVES_AJUSTES.RESERVA_MUNICIPAL_PORCENTAJE] ?? 0)));
+    setReservaMunicipalBase(ajustes[CLAVES_AJUSTES.RESERVA_MUNICIPAL_BASE] || "ventas");
   }, [ajustes]);
 
   function alternarSeccion(id) {
@@ -387,6 +409,47 @@ export default function PaginaConfiguracion() {
       toast.error(error?.message || "No se pudieron guardar las comisiones y cargos.");
     } finally {
       setGuardandoComisiones(false);
+    }
+  }
+
+  async function guardarReservasFiscales() {
+    const porcentajes = [
+      ["IVA", reservaIvaPorcentaje],
+      ["ISLR", reservaIslrPorcentaje],
+      ["Municipal", reservaMunicipalPorcentaje],
+    ];
+    for (const [nombre, valor] of porcentajes) {
+      const numero = Number(String(valor).replace(",", "."));
+      if (!Number.isFinite(numero) || numero < 0 || numero > 100) {
+        toast.error(`El porcentaje de ${nombre} debe estar entre 0 y 100.`);
+        return;
+      }
+    }
+    setGuardandoReservas(true);
+    try {
+      const ivaPorcentaje = Math.round(Number(String(reservaIvaPorcentaje).replace(",", ".")) * 100) / 100;
+      const islrPorcentaje = Math.round(Number(String(reservaIslrPorcentaje).replace(",", ".")) * 100) / 100;
+      const municipalPorcentaje = Math.round(Number(String(reservaMunicipalPorcentaje).replace(",", ".")) * 100) / 100;
+      await guardarAjustes({
+        [CLAVES_AJUSTES.RESERVA_IVA_ACTIVA]: Boolean(reservaIvaActiva),
+        [CLAVES_AJUSTES.RESERVA_IVA_PORCENTAJE]: ivaPorcentaje,
+        [CLAVES_AJUSTES.RESERVA_IVA_BASE]: reservaIvaBase,
+        [CLAVES_AJUSTES.RESERVA_ISLR_ACTIVA]: Boolean(reservaIslrActiva),
+        [CLAVES_AJUSTES.RESERVA_ISLR_PORCENTAJE]: islrPorcentaje,
+        [CLAVES_AJUSTES.RESERVA_ISLR_BASE]: reservaIslrBase,
+        [CLAVES_AJUSTES.RESERVA_MUNICIPAL_ACTIVA]: Boolean(reservaMunicipalActiva),
+        [CLAVES_AJUSTES.RESERVA_MUNICIPAL_PORCENTAJE]: municipalPorcentaje,
+        [CLAVES_AJUSTES.RESERVA_MUNICIPAL_BASE]: reservaMunicipalBase,
+      });
+      setReservaIvaPorcentaje(String(ivaPorcentaje));
+      setReservaIslrPorcentaje(String(islrPorcentaje));
+      setReservaMunicipalPorcentaje(String(municipalPorcentaje));
+      await ejecutarCopiaAutomatica("cambio-config");
+      toast.success("Reservas fiscales guardadas.");
+    } catch (error) {
+      toast.error(error?.message || "No se pudieron guardar las reservas fiscales.");
+    } finally {
+      setGuardandoReservas(false);
     }
   }
 
@@ -1005,6 +1068,134 @@ export default function PaginaConfiguracion() {
                   <Boton variante="secundario" onClick={guardarComisionCashea} cargando={guardandoComision} disabled={comisionCashea === ""}>Guardar</Boton>
                 </div>
               </Campo>
+            </div>
+          </div>
+        </SeccionConfiguracion>
+
+        <SeccionConfiguracion
+          id="reservas"
+          abierto={seccionAbierta === "reservas"}
+          onAlternar={() => alternarSeccion("reservas")}
+          icono={Landmark}
+          titulo="Reservas fiscales"
+          descripcion="Separa parte de la caja cobrada para IVA, ISLR y tributos municipales."
+          tono="advertencia"
+        >
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-4">
+              <Interruptor
+                activo={reservaIvaActiva}
+                etiqueta="Reservar IVA"
+                descripcion="Calcula una reserva sobre el IVA neto estimado o la base que elijas."
+                onCambio={setReservaIvaActiva}
+              />
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="Porcentaje a reservar (%)">
+                  <Entrada
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    inputMode="decimal"
+                    value={reservaIvaPorcentaje}
+                    onChange={(e) => setReservaIvaPorcentaje(e.target.value)}
+                  />
+                </Campo>
+                <Campo etiqueta="Base de cálculo">
+                  <Selector
+                    value={reservaIvaBase}
+                    onChange={(e) => setReservaIvaBase(e.target.value)}
+                  >
+                    {BASES_RESERVA_FISCAL.map((base) => (
+                      <option key={base.valor} value={base.valor}>
+                        {base.etiqueta}
+                      </option>
+                    ))}
+                  </Selector>
+                </Campo>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-4">
+              <Interruptor
+                activo={reservaIslrActiva}
+                etiqueta="Reservar ISLR"
+                descripcion="Reserva un porcentaje de la ganancia bruta del período."
+                onCambio={setReservaIslrActiva}
+              />
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="Porcentaje a reservar (%)">
+                  <Entrada
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    inputMode="decimal"
+                    value={reservaIslrPorcentaje}
+                    onChange={(e) => setReservaIslrPorcentaje(e.target.value)}
+                  />
+                </Campo>
+                <Campo etiqueta="Base de cálculo">
+                  <Selector
+                    value={reservaIslrBase}
+                    onChange={(e) => setReservaIslrBase(e.target.value)}
+                  >
+                    {BASES_RESERVA_FISCAL.map((base) => (
+                      <option key={base.valor} value={base.valor}>
+                        {base.etiqueta}
+                      </option>
+                    ))}
+                  </Selector>
+                </Campo>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-4">
+              <Interruptor
+                activo={reservaMunicipalActiva}
+                etiqueta="Reservar tributo municipal"
+                descripcion="Reserva un porcentaje sobre las ventas cobradas o la base que elijas."
+                onCambio={setReservaMunicipalActiva}
+              />
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="Porcentaje a reservar (%)">
+                  <Entrada
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    inputMode="decimal"
+                    value={reservaMunicipalPorcentaje}
+                    onChange={(e) => setReservaMunicipalPorcentaje(e.target.value)}
+                  />
+                </Campo>
+                <Campo etiqueta="Base de cálculo">
+                  <Selector
+                    value={reservaMunicipalBase}
+                    onChange={(e) => setReservaMunicipalBase(e.target.value)}
+                  >
+                    {BASES_RESERVA_FISCAL.map((base) => (
+                      <option key={base.valor} value={base.valor}>
+                        {base.etiqueta}
+                      </option>
+                    ))}
+                  </Selector>
+                </Campo>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-[var(--texto-suave)]">
+              El disponible estimado del Cierre De Caja resta estas reservas de las ventas
+              cobradas del período. Las ventas a crédito sin abonos no se consideran efectivo.
+            </p>
+            <div className="flex justify-end">
+              <Boton
+                variante="secundario"
+                onClick={guardarReservasFiscales}
+                cargando={guardandoReservas}
+              >
+                Guardar reservas fiscales
+              </Boton>
             </div>
           </div>
         </SeccionConfiguracion>

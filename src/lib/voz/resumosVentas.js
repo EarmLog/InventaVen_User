@@ -1,11 +1,12 @@
 import { calcularDescuentoOferta, precioUnitarioVariante } from "@/lib/utilidades/precios";
 import { redondear } from "@/lib/utilidades/formato";
+import { productoAplicaIva } from "@/lib/utilidades/iva";
 
 export function calcularResumenVenta({
   producto,
   variante,
   cantidad,
-  aplicarIva,
+  ivaActivo,
   porcentajeIva,
 }) {
   const cantidadNumero = Number(cantidad) || 1;
@@ -23,7 +24,7 @@ export function calcularResumenVenta({
   const descuentoUsd = redondear((subtotalUsd * descuentoPorcentaje) / 100);
   const baseVes = redondear(subtotalVes - descuentoVes);
   const baseUsd = redondear(subtotalUsd - descuentoUsd);
-  const aplicaIvaAplicable = aplicarIva !== false;
+  const aplicaIvaAplicable = Boolean(ivaActivo) && productoAplicaIva(producto);
   const porcentajeIvaAplicado = aplicaIvaAplicable
     ? Number(porcentajeIva) || 0
     : 0;

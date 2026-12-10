@@ -388,7 +388,7 @@ export default function ModalGestionFactura({
               />
             </Campo>
             <Alerta tipo="advertencia" titulo="Sin reponer stock">
-              La venta saldrá de análisis y facturación, pero el stock no se
+              La venta saldrá de análisis y cierre de caja, pero el stock no se
               devuelve. Podrás restablecerla o resolverla desde Ventas pendientes.
             </Alerta>
           </>
@@ -516,7 +516,7 @@ export default function ModalGestionFactura({
               />
             </Campo>
             <Alerta tipo="advertencia" titulo="Sin reponer stock">
-              La venta seguirá contando en análisis y facturación, y el saldo quedará
+              La venta seguirá contando en análisis y cierre de caja, y el saldo quedará
               registrado como deuda del cliente.
             </Alerta>
           </>

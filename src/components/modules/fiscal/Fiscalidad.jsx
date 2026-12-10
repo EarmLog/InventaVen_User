@@ -12,6 +12,8 @@ import {
 } from "@/lib/utilidades/fiscalidad";
 import { esVentaEnAnalisis } from "@/lib/utilidades/ventas";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
+import { calcularCierreCaja, fechaLocalISO } from "@/lib/utilidades/cierreCaja";
+import { formatearUsd, formatearVes } from "@/lib/utilidades/formato";
 import { eliminarCompra } from "@/lib/db/repositorios";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
 import { exportarExcelReporte, exportarPdfReporte } from "@/lib/utilidades/exportar";
@@ -44,6 +46,13 @@ export default function Fiscalidad() {
 
   const compras = useLiveQuery(() => (db ? db.compras.orderBy("fecha").reverse().toArray() : []), [], []) || [];
 
+  const abonos = useLiveQuery(() => (db ? db.abonos.toArray() : []), [], []) || [];
+  const ajustesLocales = useLiveQuery(
+    () => (db ? db.ajustes.toArray() : []),
+    [],
+    []
+  ) || [];
+
   const ajusteIva = useLiveQuery(
     () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
     [],
@@ -51,8 +60,9 @@ export default function Fiscalidad() {
   );
   const ivaActivo = ajusteIva?.valor === true;
 
-  const [fechaInicio, setFechaInicio] = useState("");
-  const [fechaFin, setFechaFin] = useState("");
+  const hoy = fechaLocalISO();
+  const [fechaInicio, setFechaInicio] = useState(hoy);
+  const [fechaFin, setFechaFin] = useState(hoy);
   const [emitiendo, setEmitiendo] = useState(false);
   const [nivelFiscal, setNivelFiscal] = useState("B");
   const [detalleMetrica, setDetalleMetrica] = useState(null);
@@ -60,6 +70,53 @@ export default function Fiscalidad() {
   const [ticketVenta, setTicketVenta] = useState(null);
   const [ventaGestion, setVentaGestion] = useState(null);
   const [accionTicket, setAccionTicket] = useState(null);
+
+  const ajustesMap = useMemo(
+    () =>
+      ajustesLocales.reduce((acumulado, fila) => {
+        acumulado[fila.clave] = fila.valor;
+        return acumulado;
+      }, {}),
+    [ajustesLocales]
+  );
+
+  const cierre = useMemo(
+    () =>
+      calcularCierreCaja({
+        ventas,
+        compras,
+        abonos,
+        ajustes: ajustesMap,
+        desde: fechaInicio,
+        hasta: fechaFin,
+      }),
+    [ventas, compras, abonos, ajustesMap, fechaInicio, fechaFin]
+  );
+
+  function aplicarPeriodo(periodo) {
+    const actual = new Date();
+    if (periodo === "todo") {
+      setFechaInicio("");
+      setFechaFin("");
+      return;
+    }
+    if (periodo === "semana") {
+      const inicioSemana = new Date(actual);
+      const dia = inicioSemana.getDay();
+      const diferencia = dia === 0 ? 6 : dia - 1;
+      inicioSemana.setDate(inicioSemana.getDate() - diferencia);
+      setFechaInicio(fechaLocalISO(inicioSemana));
+      setFechaFin(hoy);
+      return;
+    }
+    if (periodo === "mes") {
+      setFechaInicio(fechaLocalISO(new Date(actual.getFullYear(), actual.getMonth(), 1)));
+      setFechaFin(hoy);
+      return;
+    }
+    setFechaInicio(hoy);
+    setFechaFin(hoy);
+  }
 
   const ventasFiltradas = useMemo(() => {
     return ventas.filter((v) => {
@@ -156,6 +213,12 @@ export default function Fiscalidad() {
   const resumenReporte = useMemo(
     () => [
       ["Período fiscal consultado", periodoTexto],
+      ["Ventas cobradas (VES)", Number(cierre.cobradoVes || 0).toFixed(2)],
+      ["IVA débito fiscal (VES)", Number(cierre.ivaDebitoVes || 0).toFixed(2)],
+      ["IVA crédito compras (VES)", Number(cierre.ivaCreditoVes || 0).toFixed(2)],
+      ["IVA neto estimado (VES)", Number(cierre.ivaNetoVes || 0).toFixed(2)],
+      ["Reservas fiscales (VES)", Number(cierre.reservasVes || 0).toFixed(2)],
+      ["Disponible estimado (VES)", Number(cierre.disponibleVes || 0).toFixed(2)],
       ["Comprobantes válidos", String(resumenFiscal.totalComprobantes)],
       [
         "Comprobantes anulados",
@@ -178,7 +241,7 @@ export default function Fiscalidad() {
       ["IVA compras (VES)", Number(resumenCompras.ivaVes || 0).toFixed(2)],
       ["Total compras (USD ref.)", Number(resumenCompras.totalUsd || 0).toFixed(2)],
     ],
-    [periodoTexto, resumenFiscal, resumenCompras]
+    [periodoTexto, resumenFiscal, resumenCompras, cierre]
   );
 
   const notasFiscales = useMemo(
@@ -473,17 +536,23 @@ export default function Fiscalidad() {
               onChange={(e) => setFechaFin(e.target.value)}
             />
           </div>
-          {(fechaInicio || fechaFin) && (
-            <Boton
-              variante="secundario"
-              onClick={() => {
-                setFechaInicio("");
-                setFechaFin("");
-              }}
-            >
-              Limpiar filtro
-            </Boton>
-          )}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-[var(--texto-suave)]">
+            Período:
+          </span>
+          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("hoy")}>
+            Hoy
+          </Boton>
+          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("semana")}>
+            Semana
+          </Boton>
+          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("mes")}>
+            Mes
+          </Boton>
+          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("todo")}>
+            Todo
+          </Boton>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Boton variante="secundario" onClick={imprimirSeniat}>
@@ -498,6 +567,97 @@ export default function Fiscalidad() {
             <FileText className="h-4 w-4" />
             Exportar PDF (Tributario)
           </Boton>
+        </div>
+      </Tarjeta>
+
+      <Tarjeta className="overflow-hidden p-0">
+        <div className="bg-[var(--primario-suave)] px-4 py-4 sm:px-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--primario-fuerte)]">
+                Cierre De Caja · {periodoTexto}
+              </p>
+              <p className="mt-1 text-3xl font-bold tracking-tight text-[var(--primario-fuerte)]">
+                {formatearVes(cierre.disponibleVes)}
+              </p>
+              <p className="text-xs font-semibold text-[var(--primario-fuerte)]/80">
+                Disponible estimado · {formatearUsd(cierre.disponibleUsd)}
+              </p>
+            </div>
+            <div className="text-left text-[11px] font-semibold text-[var(--primario-fuerte)]/80 sm:text-right">
+              <p>{cierre.totalVentas} venta(s) en el período</p>
+              <p>{cierre.abonosPeriodo.length} abono(s) recibido(s)</p>
+              <p>{cierre.totalCompras} compra(s) registrada(s)</p>
+            </div>
+          </div>
+        </div>
+        <div className="grid gap-0 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="border-b border-[var(--borde)] p-4 xl:border-b-0 xl:border-r">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Ventas cobradas
+            </p>
+            <p className="mt-1 text-lg font-bold">{formatearVes(cierre.cobradoVes)}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              {formatearUsd(cierre.cobradoUsd)} · contado + abonos
+            </p>
+          </div>
+          <div className="border-b border-[var(--borde)] p-4 xl:border-b-0 xl:border-r">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              IVA débito
+            </p>
+            <p className="mt-1 text-lg font-bold">{formatearVes(cierre.ivaDebitoVes)}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              Ventas · {formatearUsd(cierre.ivaDebitoUsd)}
+            </p>
+          </div>
+          <div className="border-b border-[var(--borde)] p-4 sm:border-r xl:border-b-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              IVA crédito
+            </p>
+            <p className="mt-1 text-lg font-bold">{formatearVes(cierre.ivaCreditoVes)}</p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              Compras · {formatearUsd(cierre.ivaCreditoUsd)}
+            </p>
+          </div>
+          <div className="p-4">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Reservas fiscales
+            </p>
+            <p className="mt-1 text-lg font-bold text-[var(--advertencia)]">
+              {formatearVes(cierre.reservasVes)}
+            </p>
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              IVA neto: {formatearVes(cierre.ivaNetoVes)} · {formatearUsd(cierre.ivaNetoUsd)}
+            </p>
+          </div>
+        </div>
+        <div className="border-t border-[var(--borde)] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-[var(--texto-suave)]">
+              Detalle de reservas:
+            </span>
+            {cierre.reservas.map((reserva) => {
+              const nombre =
+                reserva.clave === "iva"
+                  ? "IVA"
+                  : reserva.clave === "islr"
+                    ? "ISLR"
+                    : "Municipal";
+              return (
+                <Etiqueta
+                  key={reserva.clave}
+                  variante={reserva.activa ? "advertencia" : "neutra"}
+                >
+                  {nombre}: {reserva.activa ? `${reserva.porcentaje}%` : "inactiva"} ·{" "}
+                  {formatearVes(reserva.montoVes)}
+                </Etiqueta>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
+            Las ventas a crédito sin abonos no se suman a la caja. Configure las reservas en
+            Configuración para ajustar el disponible estimado.
+          </p>
         </div>
       </Tarjeta>
 

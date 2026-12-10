@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
@@ -10,6 +11,8 @@ import { useTasa } from "@/context/TasaContext";
 import { useSesion } from "@/context/SesionContext";
 import { formatearUsd, formatearVes } from "@/lib/utilidades/formato";
 import { calcularImpresion } from "@/lib/utilidades/impresiones";
+import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
+import { db } from "@/lib/db/baseDatos";
 import { obtenerConfigImpresiones, registrarImpresion } from "@/lib/db/impresiones";
 
 const MODOS = [
@@ -36,6 +39,12 @@ export default function ModalImpresionesCopias({
   const [cantidad, setCantidad] = useState("1");
   const [notas, setNotas] = useState("");
   const [registrando, setRegistrando] = useState(false);
+  const ajusteIva = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
+    [],
+    null
+  );
+  const ivaActivo = ajusteIva ? ajusteIva.valor === true : false;
 
   const esCopia = tipoActual === "copia";
 
@@ -48,8 +57,16 @@ export default function ModalImpresionesCopias({
   }, [abierto, tipo]);
 
   const calculo = useMemo(
-    () => calcularImpresion({ modo, cantidad, config: config || {}, tasaUsd: Number(tasa) || 0 }),
-    [modo, cantidad, config, tasa]
+    () =>
+      calcularImpresion({
+        tipo: tipoActual,
+        modo,
+        cantidad,
+        config: config || {},
+        tasaUsd: Number(tasa) || 0,
+        ivaActivo,
+      }),
+    [tipoActual, modo, cantidad, config, tasa, ivaActivo]
   );
 
   async function registrar() {
@@ -123,7 +140,13 @@ export default function ModalImpresionesCopias({
               <p className="text-xs text-[var(--texto-suave)]">{formatearUsd(calculo.totalUsd)}</p>
             </div>
             <div className="text-right text-xs text-[var(--texto-suave)]">
-              <p>Precio unit.: {formatearVes(calculo.precioUnitarioVes)}</p>
+              <p>Precio unit. base: {formatearVes(calculo.precioUnitarioVes)}</p>
+              {calculo.ivaVes > 0 ? (
+                <p>
+                  Base {formatearVes(calculo.baseVes)} + IVA {PORCENTAJE_IVA}%{" "}
+                  {formatearVes(calculo.ivaVes)}
+                </p>
+              ) : null}
               <p>Hojas disponibles: {Math.max(0, Number(config?.stockHojas || 0))}</p>
             </div>
           </div>
@@ -136,7 +159,7 @@ export default function ModalImpresionesCopias({
 
         <div className="flex justify-end gap-2">
           <Boton variante="secundario" onClick={onCerrar}>Cancelar</Boton>
-          <Boton onClick={registrar} cargando={registrando} disabled={calculo.cantidad <= 0 || calculo.totalVes <= 0}>
+          <Boton onClick={registrar} cargando={registrando} disabled={calculo.cantidad <= 0 || calculo.baseVes <= 0}>
             Cobrar {formatearVes(calculo.totalVes)}
           </Boton>
         </div>

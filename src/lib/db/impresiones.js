@@ -1,4 +1,5 @@
 import { db } from "./baseDatos";
+import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import { CLAVES_IMPRESIONES, calcularImpresion, normalizarConfigImpresiones } from "@/lib/utilidades/impresiones";
 import { generarId, limpiarNumero, limpiarTexto, redondear } from "@/lib/utilidades/formato";
 import { guardarAjuste, guardarAjustes, obtenerAjustes } from "./repositorios";
@@ -12,6 +13,8 @@ export async function obtenerConfigImpresiones() {
   const ajustes = await obtenerAjustes([
     CLAVES_IMPRESIONES.PRECIO_BN,
     CLAVES_IMPRESIONES.PRECIO_COLOR,
+    CLAVES_IMPRESIONES.PRECIO_COPIA_BN,
+    CLAVES_IMPRESIONES.PRECIO_COPIA_COLOR,
     CLAVES_IMPRESIONES.COSTO_HOJA,
     CLAVES_IMPRESIONES.COSTO_TINTA_BN,
     CLAVES_IMPRESIONES.COSTO_TINTA_COLOR,
@@ -25,6 +28,8 @@ export async function guardarConfigImpresiones(config = {}) {
   const limpia = normalizarConfigImpresiones({
     [CLAVES_IMPRESIONES.PRECIO_BN]: config.precioBn,
     [CLAVES_IMPRESIONES.PRECIO_COLOR]: config.precioColor,
+    [CLAVES_IMPRESIONES.PRECIO_COPIA_BN]: config.precioCopiaBn,
+    [CLAVES_IMPRESIONES.PRECIO_COPIA_COLOR]: config.precioCopiaColor,
     [CLAVES_IMPRESIONES.COSTO_HOJA]: config.costoHoja,
     [CLAVES_IMPRESIONES.COSTO_TINTA_BN]: config.costoTintaBn,
     [CLAVES_IMPRESIONES.COSTO_TINTA_COLOR]: config.costoTintaColor,
@@ -33,6 +38,8 @@ export async function guardarConfigImpresiones(config = {}) {
   await guardarAjustes({
     [CLAVES_IMPRESIONES.PRECIO_BN]: limpia.precioBn,
     [CLAVES_IMPRESIONES.PRECIO_COLOR]: limpia.precioColor,
+    [CLAVES_IMPRESIONES.PRECIO_COPIA_BN]: limpia.precioCopiaBn,
+    [CLAVES_IMPRESIONES.PRECIO_COPIA_COLOR]: limpia.precioCopiaColor,
     [CLAVES_IMPRESIONES.COSTO_HOJA]: limpia.costoHoja,
     [CLAVES_IMPRESIONES.COSTO_TINTA_BN]: limpia.costoTintaBn,
     [CLAVES_IMPRESIONES.COSTO_TINTA_COLOR]: limpia.costoTintaColor,
@@ -57,9 +64,18 @@ export async function registrarImpresion({
 }) {
   validarBaseDatos();
   const config = await obtenerConfigImpresiones();
-  const calculo = calcularImpresion({ modo, cantidad, config, tasaUsd });
+  const ajusteIva = await db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO);
+  const ivaActivo = ajusteIva?.valor === true;
+  const calculo = calcularImpresion({
+    tipo,
+    modo,
+    cantidad,
+    config,
+    tasaUsd,
+    ivaActivo,
+  });
   if (calculo.cantidad <= 0) throw new Error("La cantidad debe ser mayor que cero.");
-  if (calculo.totalVes <= 0) throw new Error("Configura el precio por página antes de registrar.");
+  if (calculo.baseVes <= 0) throw new Error("Configura el precio por página antes de registrar.");
 
   const ahora = new Date().toISOString();
   const registro = {
@@ -68,6 +84,11 @@ export async function registrarImpresion({
     modo: modo === "color" ? "color" : "bn",
     cantidad: calculo.cantidad,
     precioUnitarioVes: calculo.precioUnitarioVes,
+    baseVes: calculo.baseVes,
+    baseUsd: calculo.baseUsd,
+    ivaVes: calculo.ivaVes,
+    ivaUsd: calculo.ivaUsd,
+    porcentajeIva: calculo.porcentajeIva,
     totalVes: calculo.totalVes,
     totalUsd: calculo.totalUsd,
     costoHojaVes: calculo.costoHojaVes,

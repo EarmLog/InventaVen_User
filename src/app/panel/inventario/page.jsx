@@ -20,6 +20,7 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  Tag,
   Trash2,
   TrendingUp,
   Warehouse,
@@ -45,9 +46,11 @@ import ModalEscanerCamara from "@/components/ui/ModalEscanerCamara";
 import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
 import ModalConfigPapeleria from "@/components/modules/inventario/ModalConfigPapeleria";
 import ModalDuplicados from "@/components/modules/inventario/ModalDuplicados";
+import ModalBuscadorPrecios from "@/components/modules/inventario/ModalBuscadorPrecios";
 import ConfiguracionRecargas from "@/components/modules/configuracion/ConfiguracionRecargas";
 import Modal from "@/components/ui/Modal";
 import { calcularGanancia, etiquetaEmpaque } from "@/lib/utilidades/precios";
+import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import {
   buscarPorCodigo,
   productoCoincideBusqueda,
@@ -157,6 +160,13 @@ function ContenidoInventario() {
   const [qrAbierto, setQrAbierto] = useState(false);
   const [detalleMetrica, setDetalleMetrica] = useState(null);
   const [modalPapeleria, setModalPapeleria] = useState(false);
+  const [modalPrecios, setModalPrecios] = useState(false);
+  const ajusteIva = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
+    [],
+    null
+  );
+  const ivaActivo = ajusteIva ? ajusteIva.valor === true : false;
   const [modalRecargasConfig, setModalRecargasConfig] = useState(false);
   const [modalDuplicados, setModalDuplicados] = useState(false);
   const [confirmarTodo, setConfirmarTodo] = useState(null);
@@ -357,6 +367,10 @@ function ContenidoInventario() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Boton variante="secundario" onClick={() => setModalPrecios(true)}>
+            <Tag className="h-4 w-4 text-[var(--primario)]" />
+            Buscar precios
+          </Boton>
           <Boton variante="secundario" onClick={() => setModalPapeleria(true)}>
             <PackageOpen className="h-4 w-4" />
             Papelería/Impresiones
@@ -1049,6 +1063,12 @@ function ContenidoInventario() {
         detalles={detalleMetrica?.detalles || []}
       />
       <ModalConfigPapeleria abierto={modalPapeleria} onCerrar={() => setModalPapeleria(false)} />
+      <ModalBuscadorPrecios
+        abierto={modalPrecios}
+        productos={productos}
+        ivaActivo={ivaActivo}
+        onCerrar={() => setModalPrecios(false)}
+      />
       <Modal abierto={modalRecargasConfig} onCerrar={() => setModalRecargasConfig(false)} titulo="Configuración de recargas" descripcion="Configura operadores, montos y comisión. Se guarda localmente y se sincroniza." ancho="lg">
         <ConfiguracionRecargas />
       </Modal>

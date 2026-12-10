@@ -1,5 +1,6 @@
 import { TIPOS_ERROR_VENTA } from "./constantes";
 import { redondear } from "./formato";
+import { calcularIvaLinea, resumirIvaLineas } from "./iva";
 
 export function esVentaEnAnalisis(venta) {
   return (
@@ -61,8 +62,9 @@ export function recalcularTotalesVenta(items, venta) {
     lineas.reduce((total, item) => total + (Number(item.totalLineaVes) || 0), 0)
   );
   const porcentajeIva = Number(venta?.porcentajeIva) || 0;
-  const ivaUsd = redondear((baseUsd * porcentajeIva) / 100);
-  const ivaVes = redondear((baseVes * porcentajeIva) / 100);
+  const resumenIva = resumirIvaLineas(lineas, venta);
+  const ivaUsd = resumenIva.ivaUsd;
+  const ivaVes = resumenIva.ivaVes;
   const totalUsd = redondear(baseUsd + ivaUsd);
   const totalVes = redondear(baseVes + ivaVes);
   const costoTotalUsd = redondear(
@@ -91,6 +93,10 @@ export function recalcularTotalesVenta(items, venta) {
     descuentoVes,
     baseUsd,
     baseVes,
+    baseGravadaUsd: resumenIva.baseGravadaUsd,
+    baseGravadaVes: resumenIva.baseGravadaVes,
+    baseExentaUsd: resumenIva.baseExentaUsd,
+    baseExentaVes: resumenIva.baseExentaVes,
     ivaUsd,
     ivaVes,
     totalUsd,
@@ -110,9 +116,8 @@ export function recalcularTotalesVenta(items, venta) {
 // Calcula el importe (base + IVA) de las cantidades a devolver.
 export function calcularImporteDevolucion(venta, cantidades = []) {
   const items = Array.isArray(venta?.items) ? venta.items : [];
-  const porcentajeIva = Number(venta?.porcentajeIva) || 0;
-  let baseUsd = 0;
-  let baseVes = 0;
+  const porcentajeVenta = Number(venta?.porcentajeIva) || 0;
+  const lineas = [];
   let cantidadTotal = 0;
 
   items.forEach((item, indice) => {
@@ -123,25 +128,51 @@ export function calcularImporteDevolucion(venta, cantidades = []) {
     );
     if (cantidad <= 0) return;
     const descuento = Number(item?.descuentoPorcentaje) || 0;
-    baseUsd +=
-      (Number(item?.precioUnitarioUsd) || 0) * cantidad * (1 - descuento / 100);
-    baseVes +=
-      (Number(item?.precioUnitarioVes) || 0) * cantidad * (1 - descuento / 100);
+    const baseLineaUsd = redondear(
+      (Number(item?.precioUnitarioUsd) || 0) * cantidad * (1 - descuento / 100)
+    );
+    const baseLineaVes = redondear(
+      (Number(item?.precioUnitarioVes) || 0) * cantidad * (1 - descuento / 100)
+    );
+    const aplicaIva =
+      typeof item?.aplicaIva === "boolean"
+        ? item.aplicaIva
+        : porcentajeVenta > 0;
+    const porcentajeIva = Number(item?.porcentajeIva ?? porcentajeVenta) || 0;
+    const ivaLinea = calcularIvaLinea({
+      baseUsd: baseLineaUsd,
+      baseVes: baseLineaVes,
+      aplicaIva,
+      porcentajeIva,
+    });
+    lineas.push({
+      totalLineaUsd: baseLineaUsd,
+      totalLineaVes: baseLineaVes,
+      aplicaIva,
+      porcentajeIva: ivaLinea.porcentajeIva,
+    });
     cantidadTotal += cantidad;
   });
 
-  const baseUsdRedondeada = redondear(baseUsd);
-  const baseVesRedondeada = redondear(baseVes);
-  const ivaUsd = redondear((baseUsdRedondeada * porcentajeIva) / 100);
-  const ivaVes = redondear((baseVesRedondeada * porcentajeIva) / 100);
+  const baseUsd = redondear(
+    lineas.reduce((total, linea) => total + linea.totalLineaUsd, 0)
+  );
+  const baseVes = redondear(
+    lineas.reduce((total, linea) => total + linea.totalLineaVes, 0)
+  );
+  const resumenIva = resumirIvaLineas(lineas, venta);
 
   return {
-    baseUsd: baseUsdRedondeada,
-    baseVes: baseVesRedondeada,
-    ivaUsd,
-    ivaVes,
-    totalUsd: redondear(baseUsdRedondeada + ivaUsd),
-    totalVes: redondear(baseVesRedondeada + ivaVes),
+    baseUsd,
+    baseVes,
+    baseGravadaUsd: resumenIva.baseGravadaUsd,
+    baseGravadaVes: resumenIva.baseGravadaVes,
+    baseExentaUsd: resumenIva.baseExentaUsd,
+    baseExentaVes: resumenIva.baseExentaVes,
+    ivaUsd: resumenIva.ivaUsd,
+    ivaVes: resumenIva.ivaVes,
+    totalUsd: redondear(baseUsd + resumenIva.ivaUsd),
+    totalVes: redondear(baseVes + resumenIva.ivaVes),
     cantidadTotal: redondear(cantidadTotal, 3),
   };
 }

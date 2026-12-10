@@ -17,7 +17,6 @@ import Boton from "@/components/ui/Boton";
 import Campo from "@/components/ui/Campo";
 import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
-import Interruptor from "@/components/ui/Interruptor";
 import Alerta from "@/components/ui/Alerta";
 import { db } from "@/lib/db/baseDatos";
 import { registrarVenta } from "@/lib/db/repositorios";
@@ -41,10 +40,8 @@ export default function ModalCobro({
   items,
   totales,
   tasa,
-  aplicarIva,
   porcentajeIva,
   ivaActivo = true,
-  onCambiarIva,
   onCerrar,
   onVenta,
 }) {
@@ -183,7 +180,7 @@ export default function ModalCobro({
         notas,
         tasaUsd: tasaUsada,
         montoRecibidoVes: esDeuda ? 0 : esEfectivo ? recibidoVes : totalCobrarVes,
-        aplicarIva,
+        ivaActivo,
         porcentajeIva,
         clienteId: esDeuda ? clienteId || null : null,
         cliente: esDeuda
@@ -265,9 +262,13 @@ export default function ModalCobro({
               Incluye {formatearVes(totales.descuentoVes)} de descuento por ofertas.
             </p>
           ) : null}
-          {aplicarIva ? (
+          {Number(totales.ivaVes) > 0 ? (
             <p className="mt-1 text-[10px] text-[var(--primario-fuerte)]/80">
-              Base {formatearVes(totales.baseVes)} + IVA {formatearVes(totales.ivaVes)}
+              Base gravada {formatearVes(totales.baseGravadaVes || 0)} + IVA{" "}
+              {formatearVes(totales.ivaVes)}
+              {Number(totales.baseExentaVes) > 0
+                ? ` · Exento ${formatearVes(totales.baseExentaVes)}`
+                : ""}
             </p>
           ) : null}
           {esDeuda ? (
@@ -443,23 +444,11 @@ export default function ModalCobro({
           </button>
           {avanzadoAbierto ? (
             <div className="space-y-3 border-t border-[var(--borde)] px-4 py-3">
-              <Interruptor
-                activo={Boolean(aplicarIva) && ivaActivo !== false}
-                onCambio={(valor) => {
-                  if (ivaActivo === false) return;
-                  onCambiarIva?.(valor);
-                }}
-                etiqueta={
-                  ivaActivo === false
-                    ? "IVA desactivado en configuración"
-                    : `Aplicar IVA (${porcentajeIva}%)`
-                }
-                descripcion={
-                  ivaActivo === false
-                    ? "Actívalo en Configuración > Facturación e IVA si lo necesitas."
-                    : "Se suma automáticamente al total antes de confirmar el cobro."
-                }
-              />
+              <p className="rounded-xl bg-[var(--superficie-2)] px-3 py-2 text-[11px] text-[var(--texto-suave)]">
+                {ivaActivo
+                  ? `El IVA (${porcentajeIva}%) se aplica automáticamente solo a los productos gravados. Los productos exentos se mantienen sin IVA.`
+                  : "El IVA global está desactivado. Todos los productos se cobran sin IVA."}
+              </p>
 
               {esDeuda ? (
                 <div className="grid gap-3 sm:grid-cols-2">

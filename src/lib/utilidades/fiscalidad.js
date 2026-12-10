@@ -70,6 +70,26 @@ export function construirComprobanteFiscal(venta, tipo = "venta") {
     fecha: venta?.fecha || null,
     baseImponibleUsd: esRetencion || esExencion ? 0 : baseUsd,
     baseImponibleVes: esRetencion || esExencion ? 0 : baseVes,
+    baseGravadaUsd:
+      esRetencion || esExencion
+        ? 0
+        : Number(venta?.baseGravadaUsd) ||
+          (Number(venta?.ivaUsd) > 0 ? baseUsd : 0),
+    baseGravadaVes:
+      esRetencion || esExencion
+        ? 0
+        : Number(venta?.baseGravadaVes) ||
+          (Number(venta?.ivaVes) > 0 ? baseVes : 0),
+    baseExentaUsd:
+      esRetencion || esExencion
+        ? 0
+        : Number(venta?.baseExentaUsd) ||
+          (Number(venta?.ivaUsd) > 0 ? 0 : baseUsd),
+    baseExentaVes:
+      esRetencion || esExencion
+        ? 0
+        : Number(venta?.baseExentaVes) ||
+          (Number(venta?.ivaVes) > 0 ? 0 : baseVes),
     ivaUsd: redondear(esExencion ? 0 : ivaUsd),
     ivaVes: redondear(esExencion ? 0 : ivaVes),
     igtfUsd: redondear(igtf.aplicar ? igtf.igtfUsd : 0),
@@ -121,6 +141,42 @@ export function resumirFacturacion(ventas = []) {
     totalComprobantes: completadas.length,
     baseImponibleUsd: baseUsd,
     baseImponibleVes: baseVes,
+    baseGravadaUsd: redondear(
+      completadas.reduce(
+        (t, v) =>
+          t +
+          (Number(v.baseGravadaUsd) ||
+            (Number(v.ivaUsd) > 0 ? Number(v.baseUsd) || 0 : 0)),
+        0
+      )
+    ),
+    baseGravadaVes: redondear(
+      completadas.reduce(
+        (t, v) =>
+          t +
+          (Number(v.baseGravadaVes) ||
+            (Number(v.ivaVes) > 0 ? Number(v.baseVes) || 0 : 0)),
+        0
+      )
+    ),
+    baseExentaUsd: redondear(
+      completadas.reduce(
+        (t, v) =>
+          t +
+          (Number(v.baseExentaUsd) ||
+            (Number(v.ivaUsd) > 0 ? 0 : Number(v.baseUsd) || 0)),
+        0
+      )
+    ),
+    baseExentaVes: redondear(
+      completadas.reduce(
+        (t, v) =>
+          t +
+          (Number(v.baseExentaVes) ||
+            (Number(v.ivaVes) > 0 ? 0 : Number(v.baseVes) || 0)),
+        0
+      )
+    ),
     ivaUsd,
     ivaVes,
     igtfUsd,

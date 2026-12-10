@@ -1,6 +1,12 @@
 import { formatearUsd, formatearVes } from "./formato";
 
 export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir = true } = {}) {
+  const baseGravadaVes =
+    venta.baseGravadaVes ??
+    (Number(venta.ivaVes) > 0 ? Number(venta.baseVes) || 0 : 0);
+  const baseExentaVes =
+    venta.baseExentaVes ??
+    (Number(venta.ivaVes) > 0 ? 0 : Number(venta.baseVes) || 0);
   const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -70,11 +76,11 @@ export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir =
   <div>
     <div class="flex" style="margin-top: 4px;">
       <span>EXENTO (E):</span>
-      <span class="text-right">${formatearVes(venta.totalVes)}</span>
+      <span class="text-right">${formatearVes(baseExentaVes)}</span>
     </div>
     <div class="flex" style="margin-top: 2px;">
       <span>BI G (${venta.porcentajeIva || 16},00%):</span>
-      <span class="text-right">${formatearVes(venta.baseVes)}</span>
+      <span class="text-right">${formatearVes(baseGravadaVes)}</span>
     </div>
     <div class="flex" style="margin-top: 2px;">
       <span>IVA G (${venta.porcentajeIva || 16},00):</span>

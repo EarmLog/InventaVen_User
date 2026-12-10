@@ -39,6 +39,11 @@ import ModalEscaneoTicket from "@/components/modules/pos/ModalEscaneoTicket";
 import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
+  calcularIvaLinea,
+  productoAplicaIva,
+  resumirIvaLineas,
+} from "@/lib/utilidades/iva";
+import {
   calcularDescuentoOferta,
   etiquetaEmpaque,
   precioUnitarioVariante,
@@ -70,8 +75,6 @@ export default function PaginaPOS() {
   const [factura, setFactura] = useState(null);
   const ajusteIva = useLiveQuery(() => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null), [], null);
   const ivaActivo = ajusteIva ? ajusteIva.valor === true : false;
-  const [aplicarIva, setAplicarIva] = useState(false);
-  useEffect(() => { if (!ivaActivo) setAplicarIva(false); }, [ivaActivo]);
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
   const [recargasAbierto, setRecargasAbierto] = useState(false);
@@ -127,6 +130,15 @@ export default function PaginaPOS() {
         const subtotalVes = redondear(precios.ves * item.cantidad);
         const descuentoUsd = redondear((subtotalUsd * descuentoPct) / 100);
         const descuentoVes = redondear((subtotalVes * descuentoPct) / 100);
+        const totalUsd = redondear(subtotalUsd - descuentoUsd);
+        const totalVes = redondear(subtotalVes - descuentoVes);
+        const aplicaIva = ivaActivo && productoAplicaIva(producto);
+        const ivaLinea = calcularIvaLinea({
+          baseUsd: totalUsd,
+          baseVes: totalVes,
+          aplicaIva,
+          porcentajeIva: PORCENTAJE_IVA,
+        });
         return {
           clave: item.clave,
           productoId: producto.id,
@@ -142,13 +154,17 @@ export default function PaginaPOS() {
           subtotalVes,
           descuentoUsd,
           descuentoVes,
-          totalUsd: redondear(subtotalUsd - descuentoUsd),
-          totalVes: redondear(subtotalVes - descuentoVes),
+          totalUsd,
+          totalVes,
+          aplicaIva,
+          porcentajeIva: ivaLinea.porcentajeIva,
+          ivaUsd: ivaLinea.ivaUsd,
+          ivaVes: ivaLinea.ivaVes,
           stockDisponible: Number(variante ? variante.stock : producto.stock) || 0,
         };
       })
       .filter(Boolean);
-  }, [carrito, productos]);
+  }, [carrito, productos, ivaActivo]);
 
   const totales = useMemo(() => {
     const baseUsd = redondear(
@@ -157,13 +173,14 @@ export default function PaginaPOS() {
     const baseVes = redondear(
       lineas.reduce((total, linea) => total + linea.totalVes, 0)
     );
-    const ivaHabilitado = ivaActivo && aplicarIva;
-    const ivaUsd = ivaHabilitado
-      ? redondear((baseUsd * PORCENTAJE_IVA) / 100)
-      : 0;
-    const ivaVes = ivaHabilitado
-      ? redondear((baseVes * PORCENTAJE_IVA) / 100)
-      : 0;
+    const resumenIva = resumirIvaLineas(
+      lineas.map((linea) => ({
+        totalLineaUsd: linea.totalUsd,
+        totalLineaVes: linea.totalVes,
+        aplicaIva: linea.aplicaIva,
+        porcentajeIva: linea.porcentajeIva,
+      }))
+    );
 
     return {
       subtotalUsd: redondear(lineas.reduce((total, linea) => total + linea.subtotalUsd, 0)),
@@ -172,13 +189,17 @@ export default function PaginaPOS() {
       descuentoVes: redondear(lineas.reduce((total, linea) => total + linea.descuentoVes, 0)),
       baseUsd,
       baseVes,
-      ivaUsd,
-      ivaVes,
-      porcentajeIva: ivaHabilitado ? PORCENTAJE_IVA : 0,
-      totalUsd: redondear(baseUsd + ivaUsd),
-      totalVes: redondear(baseVes + ivaVes),
+      baseGravadaUsd: resumenIva.baseGravadaUsd,
+      baseGravadaVes: resumenIva.baseGravadaVes,
+      baseExentaUsd: resumenIva.baseExentaUsd,
+      baseExentaVes: resumenIva.baseExentaVes,
+      ivaUsd: resumenIva.ivaUsd,
+      ivaVes: resumenIva.ivaVes,
+      porcentajeIva: ivaActivo ? PORCENTAJE_IVA : 0,
+      totalUsd: redondear(baseUsd + resumenIva.ivaUsd),
+      totalVes: redondear(baseVes + resumenIva.ivaVes),
     };
-  }, [lineas, aplicarIva, ivaActivo]);
+  }, [lineas, ivaActivo]);
 
   const unidades = lineas.reduce((total, linea) => total + linea.cantidad, 0);
 
@@ -343,7 +364,7 @@ export default function PaginaPOS() {
         tipoPago: "efectivo",
         tasaUsd: Number(tasa) || 0,
         montoRecibidoVes: total,
-        aplicarIva,
+        ivaActivo,
         porcentajeIva: PORCENTAJE_IVA,
       });
       toast.success(`Venta ${venta.numeroFactura} registrada.`);
@@ -435,7 +456,7 @@ export default function PaginaPOS() {
               </Selector>
               <AsistenteVozPOS
                 productos={activos}
-                aplicarIva={aplicarIva}
+                ivaActivo={ivaActivo}
                 porcentajeIva={PORCENTAJE_IVA}
                 onConfirmSale={alConfirmarVentaPorVoz}
               />
@@ -678,10 +699,8 @@ export default function PaginaPOS() {
         }))}
         totales={totales}
         tasa={tasa}
-        aplicarIva={ivaActivo && aplicarIva}
         ivaActivo={ivaActivo}
         porcentajeIva={PORCENTAJE_IVA}
-        onCambiarIva={setAplicarIva}
         onCerrar={() => setCobrando(false)}
         onVenta={alRegistrarVenta}
       />

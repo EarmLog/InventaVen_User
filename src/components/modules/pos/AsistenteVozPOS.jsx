@@ -66,7 +66,7 @@ function coincideOpcion(texto, nombre) {
 
 export default function AsistenteVozPOS({
   productos,
-  aplicarIva,
+  ivaActivo,
   porcentajeIva,
   onConfirmSale,
 }) {
@@ -271,7 +271,7 @@ export default function AsistenteVozPOS({
       producto,
       variante,
       cantidad: cantidadNumero,
-      aplicarIva,
+      ivaActivo,
       porcentajeIva,
     });
 

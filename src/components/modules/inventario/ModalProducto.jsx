@@ -67,6 +67,7 @@ function formularioDesdeProducto(producto) {
       stockMinimo: "0",
       modoVentaBulto: "bulto",
       activo: true,
+      aplicaIva: true,
       visibleTienda: false,
       conVariantes: false,
       ofertaActiva: false,
@@ -101,6 +102,7 @@ function formularioDesdeProducto(producto) {
     stockMinimo: String(producto.stockMinimo || 0),
     modoVentaBulto: "bulto",
     activo: producto.activo !== false,
+    aplicaIva: producto.aplicaIva !== false,
     visibleTienda: Boolean(producto.visibleTienda),
     conVariantes: Boolean(producto.variantes?.length),
     ofertaActiva: Boolean(producto.ofertaActiva),
@@ -200,11 +202,12 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     : ventaManual;
 
   const ganancia = calcularGanancia(compra.usd, venta.usd, tasaUsada, compra.ves, venta.ves);
-  const totalAVenderVes = redondear((Number(venta.ves) || 0) + (Number(ganancia.gananciaVes) || 0), 2);
-  const totalConIVAVes = ivaActivo
+  const totalAVenderVes = redondear(Number(venta.ves) || 0, 2);
+  const ivaProductoActivo = ivaActivo && formulario.aplicaIva !== false;
+  const totalConIVAVes = ivaProductoActivo
     ? redondear((totalAVenderVes * (Number(PORCENTAJE_IVA) || 0)) / 100, 2)
     : 0;
-  const totalAVenderFinalVes = ivaActivo ? redondear(totalAVenderVes + totalConIVAVes, 2) : totalAVenderVes;
+  const totalAVenderFinalVes = redondear(totalAVenderVes + totalConIVAVes, 2);
   const totalAVenderFinalUsd = tasaUsada > 0 ? redondear(totalAVenderFinalVes / tasaUsada, 4) : redondear(totalAVenderFinalVes / (tasaUsada || 1), 4);
 
   function cambiarGananciaPct(valor) {
@@ -395,6 +398,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
         stockAlmacen: haciaAlmacen ? stockFinal : undefined,
         stockMinimo: limpiarNumero(formulario.stockMinimo, 0),
         activo: formulario.activo,
+        aplicaIva: formulario.aplicaIva !== false,
         visibleTienda: formulario.visibleTienda,
         imagenToken: foto ? producto?.imagenToken || null : null,
         imagenRuta: null,
@@ -759,16 +763,16 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
             </div>
 
             <div className="mt-3 rounded-2xl border border-[var(--primario)]/25 bg-[var(--primario-suave)] p-4">
-              <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Total a vender</p>
+              <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Precio final al cliente</p>
               <p className="mt-0.5 text-lg font-bold text-[var(--primario-fuerte)]">{formatearVes(totalAVenderFinalVes)}</p>
               <p className="text-[11px] text-[var(--primario-fuerte)]/70">{formatearUsd(totalAVenderFinalUsd)}</p>
-              {ivaActivo ? (
+              {ivaProductoActivo ? (
                 <p className="mt-2 text-[11px] font-semibold text-[var(--primario-fuerte)]">
-                  Incluye IVA del {porcentajeIva}% (Bs. {formatearVes(totalConIVAVes)}).
+                  Base {formatearVes(totalAVenderVes)} + IVA {porcentajeIva}% (Bs. {formatearVes(totalConIVAVes)}).
                 </p>
               ) : (
                 <p className="mt-2 text-[11px] text-[var(--primario-fuerte)]/70">
-                  Sin IVA: solo Precio + Ganancia.
+                  {ivaActivo ? "Producto exento: no se suma IVA." : "El IVA global está desactivado."}
                 </p>
               )}
             </div>
@@ -789,6 +793,16 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
               <div className="rounded-xl border border-[var(--borde)] p-3">
                 <Interruptor activo={formulario.visibleTienda} onCambio={(valor) => cambiar("visibleTienda", valor)} etiqueta="Mostrar en tienda online" descripcion="Permite que este producto sea visible en la tienda online." />
               </div>
+              {ivaActivo ? (
+                <div className="rounded-xl border border-[var(--borde)] p-3">
+                  <Interruptor
+                    activo={formulario.aplicaIva !== false}
+                    onCambio={(valor) => cambiar("aplicaIva", valor)}
+                    etiqueta={`Producto gravado con IVA (${porcentajeIva}%)`}
+                    descripcion="Si lo desactivas, este producto se venderá como exento y no sumará IVA al cobrar."
+                  />
+                </div>
+              ) : null}
               <div className="rounded-xl border border-[var(--borde)] p-3">
                 <Interruptor activo={formulario.ofertaActiva} onCambio={(valor) => cambiar("ofertaActiva", valor)} etiqueta="Activar oferta por cantidad" descripcion="Si el cliente compra cierta cantidad, se aplica un descuento automático en el POS." />
                 {formulario.ofertaActiva ? (

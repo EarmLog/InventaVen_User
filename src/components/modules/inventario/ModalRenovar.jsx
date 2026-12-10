@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { PackagePlus } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
@@ -8,8 +9,11 @@ import Boton from "@/components/ui/Boton";
 import Campo from "@/components/ui/Campo";
 import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
+import Interruptor from "@/components/ui/Interruptor";
 import Alerta from "@/components/ui/Alerta";
+import { db } from "@/lib/db/baseDatos";
 import { renovarStock } from "@/lib/db/repositorios";
+import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import { calcularPrecioDual, etiquetaEmpaque } from "@/lib/utilidades/precios";
 import {
   formatearUsd,
@@ -25,8 +29,17 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
   const [destino, setDestino] = useState(destinoInicial);
   const [moneda, setMoneda] = useState("VES");
   const [costoValor, setCostoValor] = useState("");
+  const [aplicarIvaCompra, setAplicarIvaCompra] = useState(true);
+  const [porcentajeIvaCompra, setPorcentajeIvaCompra] = useState(String(PORCENTAJE_IVA));
+  const [costoIncluyeIva, setCostoIncluyeIva] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
+  const ajusteIva = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO) : null),
+    [],
+    null
+  );
+  const ivaActivo = ajusteIva ? ajusteIva.valor === true : false;
 
   const tasaUsada = Number(tasa) || Number(producto?.tasaUsd) || 0;
 
@@ -37,6 +50,9 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
     setDestino(destinoInicial === "almacen" ? "almacen" : "activo");
     setMoneda("VES");
     setCostoValor("");
+    setAplicarIvaCompra(true);
+    setPorcentajeIvaCompra(String(PORCENTAJE_IVA));
+    setCostoIncluyeIva(false);
     setError("");
   }, [abierto, producto, destinoInicial]);
 
@@ -44,6 +60,21 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
 
   const haciaAlmacen = destino === "almacen";
   const costo = calcularPrecioDual(costoValor, moneda, tasaUsada);
+  const tasaCompraAplicada = ivaActivo && aplicarIvaCompra
+    ? Math.min(100, Math.max(0, Number(porcentajeIvaCompra) || 0))
+    : 0;
+  const costoBaseUsd =
+    costoIncluyeIva && tasaCompraAplicada > 0
+      ? costo.usd / (1 + tasaCompraAplicada / 100)
+      : costo.usd;
+  const costoBaseVes =
+    costoIncluyeIva && tasaCompraAplicada > 0
+      ? costo.ves / (1 + tasaCompraAplicada / 100)
+      : costo.ves;
+  const ivaUnidadVes = redondear((costoBaseVes * tasaCompraAplicada) / 100);
+  const ivaUnidadUsd = redondear((costoBaseUsd * tasaCompraAplicada) / 100, 4);
+  const totalUnidadVes = redondear(costoBaseVes + ivaUnidadVes);
+  const totalUnidadUsd = redondear(costoBaseUsd + ivaUnidadUsd, 4);
   const varianteSeleccionada = (producto.variantes || []).find(
     (variante) => variante.id === varianteId
   );
@@ -76,6 +107,9 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
         precioCompraVes: costoValor ? costo.ves : null,
         tasaUsd: tasaUsada,
         destino,
+        aplicarIvaCompra,
+        porcentajeIvaCompra: tasaCompraAplicada,
+        costoIncluyeIva,
       });
       toast.success("Stock renovado correctamente.");
       onGuardado?.();
@@ -202,10 +236,64 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
             />
           </div>
           {costoValor ? (
-            <p className="mt-2 text-[11px] text-[var(--texto-suave)]">
-              Se guardará como {formatearVes(costo.ves)} · {formatearUsd(costo.usd)}
-            </p>
+            <div className="mt-2 space-y-1 text-[11px] text-[var(--texto-suave)]">
+              <p>
+                Costo base unitario: {formatearVes(costoBaseVes)} ·{" "}
+                {formatearUsd(costoBaseUsd)}
+              </p>
+              {tasaCompraAplicada > 0 ? (
+                <>
+                  <p>
+                    IVA {tasaCompraAplicada}%: {formatearVes(ivaUnidadVes)} ·{" "}
+                    {formatearUsd(ivaUnidadUsd)}
+                  </p>
+                  <p className="font-semibold text-[var(--texto)]">
+                    Total unitario con IVA: {formatearVes(totalUnidadVes)} ·{" "}
+                    {formatearUsd(totalUnidadUsd)}
+                  </p>
+                  <p className="font-semibold text-[var(--texto)]">
+                    Total de la compra: {formatearVes(redondear(totalUnidadVes * limpiarNumero(cantidad, 0)))} ·{" "}
+                    {formatearUsd(redondear(totalUnidadUsd * limpiarNumero(cantidad, 0)))}
+                  </p>
+                </>
+              ) : null}
+            </div>
           ) : null}
+
+          {ivaActivo ? (
+            <div className="mt-4 space-y-3 border-t border-[var(--borde)] pt-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="IVA de esta compra (%)">
+                  <Entrada
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={porcentajeIvaCompra}
+                    onChange={(evento) => setPorcentajeIvaCompra(evento.target.value)}
+                  />
+                </Campo>
+                <div className="flex items-end pb-1">
+                  <Interruptor
+                    activo={aplicarIvaCompra}
+                    onCambio={setAplicarIvaCompra}
+                    etiqueta="Aplicar IVA a la compra"
+                    descripcion={`Se usará ${tasaCompraAplicada}% para calcular el IVA y registrar la compra.`}
+                  />
+                </div>
+              </div>
+              <Interruptor
+                activo={costoIncluyeIva}
+                onCambio={setCostoIncluyeIva}
+                etiqueta="El costo ingresado ya incluye IVA"
+                descripcion="Se descontará el IVA para guardar el costo base del producto y no duplicarlo al vender."
+              />
+            </div>
+          ) : (
+            <p className="mt-3 text-[11px] text-[var(--texto-tenue)]">
+              El IVA global está desactivado, por lo que esta compra se registrará sin IVA.
+            </p>
+          )}
         </div>
 
         <Alerta tipo="info">

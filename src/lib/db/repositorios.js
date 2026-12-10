@@ -5,6 +5,7 @@ import {
   TIPOS_PAGO,
   TIPOS_ERROR_VENTA,
   ORIGENES_DEUDA,
+  PORCENTAJE_IVA,
 } from "@/lib/utilidades/constantes";
 import {
   generarId,
@@ -24,6 +25,11 @@ import {
 } from "@/lib/utilidades/precios";
 import { construirComprobanteFiscal } from "@/lib/utilidades/fiscalidad";
 import { recalcularTotalesVenta } from "@/lib/utilidades/ventas";
+import {
+  calcularIvaLinea,
+  productoAplicaIva,
+  resumirIvaLineas,
+} from "@/lib/utilidades/iva";
 
 function validarBaseDatos() {
   if (!db) throw new Error("La base de datos no está disponible.");
@@ -208,6 +214,7 @@ export async function guardarProducto(datos) {
         tasaUsd,
         stockMinimo: Math.max(0, limpiarNumero(datos.stockMinimo, 0)),
         activo: datos.activo !== false,
+        aplicaIva: datos.aplicaIva !== false,
         visibleTienda: Boolean(datos.visibleTienda),
         imagenRuta: datos.imagenRuta ?? existente?.imagenRuta ?? null,
         imagenToken: datos.imagenToken ?? existente?.imagenToken ?? null,
@@ -281,6 +288,9 @@ export async function renovarStock({
   precioCompraVes = null,
   tasaUsd = 0,
   destino = "activo",
+  aplicarIvaCompra = false,
+  porcentajeIvaCompra = PORCENTAJE_IVA,
+  costoIncluyeIva = false,
 }) {
   validarBaseDatos();
   const cantidadNumero = Number(cantidad);
@@ -288,11 +298,19 @@ export async function renovarStock({
     throw new Error("La cantidad a renovar debe ser mayor a cero.");
   }
   const haciaAlmacen = destino === "almacen";
+  const ajusteIva = await db.ajustes.get(CLAVES_AJUSTES.IVA_ACTIVO);
+  const ivaGlobalActivo = ajusteIva?.valor === true;
+  const tasaCompra =
+    ivaGlobalActivo && aplicarIvaCompra
+      ? Math.min(100, Math.max(0, Number(porcentajeIvaCompra) || 0))
+      : 0;
+  const factorIva = 1 + tasaCompra / 100;
 
   const productoRenovado = await db.transaction(
     "rw",
     db.productos,
     db.movimientos,
+    db.compras,
     async () => {
       const producto = await db.productos.get(productoId);
       if (!producto) throw new Error("El producto no existe.");
@@ -334,16 +352,44 @@ export async function renovarStock({
       }
 
       const tasa = Number(tasaUsd) || Number(producto.tasaUsd) || 0;
-      const compraUsd = Number(precioCompraUsd);
-      const compraVes = Number(precioCompraVes);
-      if (Number.isFinite(compraUsd) && compraUsd > 0) {
-        producto.precioCompraUsd = redondear(compraUsd);
+      const compraUsdIngresada = Number(precioCompraUsd);
+      const compraVesIngresada = Number(precioCompraVes);
+      const tieneCompraUsd =
+        Number.isFinite(compraUsdIngresada) && compraUsdIngresada > 0;
+      const tieneCompraVes =
+        Number.isFinite(compraVesIngresada) && compraVesIngresada > 0;
+      let compraBaseUsd = tieneCompraUsd ? compraUsdIngresada : null;
+      let compraBaseVes = tieneCompraVes ? compraVesIngresada : null;
+
+      if (costoIncluyeIva && tasaCompra > 0) {
+        if (compraBaseUsd !== null) compraBaseUsd = compraBaseUsd / factorIva;
+        if (compraBaseVes !== null) compraBaseVes = compraBaseVes / factorIva;
+      }
+
+      if (compraBaseUsd !== null) {
+        const costoBaseUsd = redondear(compraBaseUsd, 4);
+        producto.precioCompraUsd = costoBaseUsd;
         producto.precioCompraVes =
-          tasa > 0 ? redondear(compraUsd * tasa) : producto.precioCompraVes;
-      } else if (Number.isFinite(compraVes) && compraVes > 0) {
-        producto.precioCompraVes = redondear(compraVes);
+          tasa > 0
+            ? redondear(costoBaseUsd * tasa)
+            : compraBaseVes !== null
+              ? redondear(compraBaseVes)
+              : producto.precioCompraVes;
+        compraBaseUsd = costoBaseUsd;
+        if (compraBaseVes === null && tasa > 0) {
+          compraBaseVes = redondear(costoBaseUsd * tasa);
+        }
+      } else if (compraBaseVes !== null) {
+        const costoBaseVes = redondear(compraBaseVes);
+        producto.precioCompraVes = costoBaseVes;
         producto.precioCompraUsd =
-          tasa > 0 ? redondear(compraVes / tasa, 4) : producto.precioCompraUsd;
+          tasa > 0
+            ? redondear(costoBaseVes / tasa, 4)
+            : producto.precioCompraUsd;
+        compraBaseVes = costoBaseVes;
+        if (compraBaseUsd === null && tasa > 0) {
+          compraBaseUsd = redondear(costoBaseVes / tasa, 4);
+        }
       }
       if (tasa > 0) producto.tasaUsd = tasa;
       producto.fechaRenovacion = ahora;
@@ -360,15 +406,15 @@ export async function renovarStock({
         fecha: ahora,
       });
 
-      const compraUsdNumero = Number(compraUsd);
-      const compraVesNumero = Number(compraVes);
-      if (Number.isFinite(compraUsdNumero) && compraUsdNumero > 0) {
-        const compraTotalUsd = redondear(compraUsdNumero);
-        const compraTotalVes = redondear(
-          Number.isFinite(compraVesNumero) && compraVesNumero > 0
-            ? compraVesNumero
-            : compraUsdNumero * (tasa > 0 ? tasa : 0)
-        );
+      if (compraBaseUsd !== null || compraBaseVes !== null) {
+        const costoUnitarioBaseUsd = redondear(compraBaseUsd ?? 0, 4);
+        const costoUnitarioBaseVes = redondear(compraBaseVes ?? 0);
+        const baseImponibleUsd = redondear(costoUnitarioBaseUsd * cantidadNumero);
+        const baseImponibleVes = redondear(costoUnitarioBaseVes * cantidadNumero);
+        const ivaCompraUsd = redondear((baseImponibleUsd * tasaCompra) / 100);
+        const ivaCompraVes = redondear((baseImponibleVes * tasaCompra) / 100);
+        const totalCompraUsd = redondear(baseImponibleUsd + ivaCompraUsd);
+        const totalCompraVes = redondear(baseImponibleVes + ivaCompraVes);
         await db.compras.put({
           id: generarId(),
           fecha: ahora,
@@ -378,14 +424,17 @@ export async function renovarStock({
           varianteId,
           productoNombre: producto.nombre,
           cantidad: cantidadNumero,
-          precioCompraUsd: compraTotalUsd,
-          precioCompraVes: compraTotalVes,
-          totalUsd: compraTotalUsd,
-          totalVes: compraTotalVes,
-          baseImponibleUsd: compraTotalUsd,
-          baseImponibleVes: compraTotalVes,
-          ivaUsd: 0,
-          ivaVes: 0,
+          precioCompraUsd: costoUnitarioBaseUsd,
+          precioCompraVes: costoUnitarioBaseVes,
+          baseImponibleUsd,
+          baseImponibleVes,
+          ivaUsd: ivaCompraUsd,
+          ivaVes: ivaCompraVes,
+          totalUsd: totalCompraUsd,
+          totalVes: totalCompraVes,
+          porcentajeIva: tasaCompra,
+          ivaActivo: tasaCompra > 0,
+          costoIncluyeIva: Boolean(costoIncluyeIva && tasaCompra > 0),
           igtfUsd: 0,
           igtfVes: 0,
           retencionesUsd: 0,
@@ -604,7 +653,7 @@ export async function registrarVenta({
   notas = "",
   tasaUsd = 0,
   montoRecibidoVes = 0,
-  aplicarIva = false,
+  ivaActivo = false,
   porcentajeIva = 0,
   clienteId = null,
   cliente = null,
@@ -650,7 +699,7 @@ export async function registrarVenta({
         6
       );
       const tasa = Math.max(0, Number(tasaUsd) || 0);
-      const porcentajeIvaAplicado = aplicarIva
+      const porcentajeIvaAplicado = ivaActivo
         ? Math.min(100, Math.max(0, Number(porcentajeIva) || 0))
         : 0;
       const itemsVenta = [];
@@ -697,6 +746,14 @@ export async function registrarVenta({
         const totalLineaUsd = redondear(subtotalUsd - descuentoUsd);
         const totalLineaVes = redondear(subtotalVes - descuentoVes);
         const costoUnitarioUsd = Number(producto.precioCompraUsd) || 0;
+        const aplicaIvaLinea =
+          productoAplicaIva(producto) && porcentajeIvaAplicado > 0;
+        const ivaLinea = calcularIvaLinea({
+          baseUsd: totalLineaUsd,
+          baseVes: totalLineaVes,
+          aplicaIva: aplicaIvaLinea,
+          porcentajeIva: porcentajeIvaAplicado,
+        });
 
         itemsVenta.push({
           productoId: producto.id,
@@ -717,6 +774,10 @@ export async function registrarVenta({
           subtotalVes,
           totalLineaUsd,
           totalLineaVes,
+          aplicaIva: aplicaIvaLinea,
+          porcentajeIva: ivaLinea.porcentajeIva,
+          ivaLineaUsd: ivaLinea.ivaUsd,
+          ivaLineaVes: ivaLinea.ivaVes,
         });
 
         if (variante) {
@@ -771,8 +832,11 @@ export async function registrarVenta({
       const baseVes = redondear(
         itemsVenta.reduce((total, item) => total + item.totalLineaVes, 0)
       );
-      const ivaUsd = redondear((baseUsd * porcentajeIvaAplicado) / 100);
-      const ivaVes = redondear((baseVes * porcentajeIvaAplicado) / 100);
+      const resumenIva = resumirIvaLineas(itemsVenta, {
+        porcentajeIva: porcentajeIvaAplicado,
+      });
+      const ivaUsd = resumenIva.ivaUsd;
+      const ivaVes = resumenIva.ivaVes;
       const totalUsd = redondear(baseUsd + ivaUsd);
       const totalVes = redondear(baseVes + ivaVes);
       const costoTotalUsd = redondear(
@@ -809,6 +873,10 @@ export async function registrarVenta({
         descuentoVes,
         baseUsd,
         baseVes,
+        baseGravadaUsd: resumenIva.baseGravadaUsd,
+        baseGravadaVes: resumenIva.baseGravadaVes,
+        baseExentaUsd: resumenIva.baseExentaUsd,
+        baseExentaVes: resumenIva.baseExentaVes,
         porcentajeIva: porcentajeIvaAplicado,
         ivaUsd,
         ivaVes,
@@ -1584,6 +1652,20 @@ export async function registrarDevolucionVenta({
         const costoLineaUsd = redondear(
           (Number(item.costoUnitarioUsd) || 0) * cantidad
         );
+        const porcentajeVenta = Number(venta.porcentajeIva) || 0;
+        const aplicaIvaLinea =
+          typeof item.aplicaIva === "boolean"
+            ? item.aplicaIva
+            : porcentajeVenta > 0;
+        const porcentajeIvaLinea = Number(
+          item.porcentajeIva ?? porcentajeVenta
+        ) || 0;
+        const ivaLinea = calcularIvaLinea({
+          baseUsd: totalLineaUsd,
+          baseVes: totalLineaVes,
+          aplicaIva: aplicaIvaLinea,
+          porcentajeIva: porcentajeIvaLinea,
+        });
 
         const nuevaCantidad = redondear(disponible - cantidad, 3);
         if (nuevaCantidad <= 0) {
@@ -1605,6 +1687,16 @@ export async function registrarDevolucionVenta({
           item.costoTotalUsd = redondear(
             (Number(item.costoUnitarioUsd) || 0) * nuevaCantidad
           );
+          const ivaRestante = calcularIvaLinea({
+            baseUsd: item.totalLineaUsd,
+            baseVes: item.totalLineaVes,
+            aplicaIva: aplicaIvaLinea,
+            porcentajeIva: porcentajeIvaLinea,
+          });
+          item.aplicaIva = aplicaIvaLinea;
+          item.porcentajeIva = ivaRestante.porcentajeIva;
+          item.ivaLineaUsd = ivaRestante.ivaUsd;
+          item.ivaLineaVes = ivaRestante.ivaVes;
         }
 
         const producto = await db.productos.get(item.productoId);
@@ -1662,6 +1754,10 @@ export async function registrarDevolucionVenta({
           descuentoPorcentaje: descuento,
           totalLineaUsd,
           totalLineaVes,
+          aplicaIva: aplicaIvaLinea,
+          porcentajeIva: ivaLinea.porcentajeIva,
+          ivaLineaUsd: ivaLinea.ivaUsd,
+          ivaLineaVes: ivaLinea.ivaVes,
           costoTotalUsd: costoLineaUsd,
         });
       }
@@ -1683,12 +1779,9 @@ export async function registrarDevolucionVenta({
           0
         )
       );
-      const porcentajeIva = Number(venta.porcentajeIva) || 0;
-      const ivaDevolucionUsd = redondear(
-        (baseDevolucionUsd * porcentajeIva) / 100
-      );
-      const ivaDevolucionVes = redondear(
-        (baseDevolucionVes * porcentajeIva) / 100
+      const resumenIvaDevolucion = resumirIvaLineas(
+        detalleDevolucion,
+        venta
       );
 
       const devolucion = {
@@ -1698,10 +1791,14 @@ export async function registrarDevolucionVenta({
         items: detalleDevolucion,
         baseUsd: baseDevolucionUsd,
         baseVes: baseDevolucionVes,
-        ivaUsd: ivaDevolucionUsd,
-        ivaVes: ivaDevolucionVes,
-        totalUsd: redondear(baseDevolucionUsd + ivaDevolucionUsd),
-        totalVes: redondear(baseDevolucionVes + ivaDevolucionVes),
+        baseGravadaUsd: resumenIvaDevolucion.baseGravadaUsd,
+        baseGravadaVes: resumenIvaDevolucion.baseGravadaVes,
+        baseExentaUsd: resumenIvaDevolucion.baseExentaUsd,
+        baseExentaVes: resumenIvaDevolucion.baseExentaVes,
+        ivaUsd: resumenIvaDevolucion.ivaUsd,
+        ivaVes: resumenIvaDevolucion.ivaVes,
+        totalUsd: redondear(baseDevolucionUsd + resumenIvaDevolucion.ivaUsd),
+        totalVes: redondear(baseDevolucionVes + resumenIvaDevolucion.ivaVes),
       };
 
       const actualizada = {

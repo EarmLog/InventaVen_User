@@ -12,6 +12,8 @@ export default function ModalConfigPapeleria({ abierto, onCerrar }) {
   const [config, setConfig] = useState({
     precioBn: 0,
     precioColor: 0,
+    precioCopiaBn: 0,
+    precioCopiaColor: 0,
     costoHoja: 0,
     costoTintaBn: 0,
     costoTintaColor: 0,
@@ -62,16 +64,32 @@ export default function ModalConfigPapeleria({ abierto, onCerrar }) {
             <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Costo tinta Color (por página, Bs.)</label>
             <Entrada type="number" min="0" step="0.01" value={config.costoTintaColor} onChange={(e) => actualizar("costoTintaColor", e.target.value)} />
           </div>
-          <div>
-            <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio impresión/copia B/N (Bs.)</label>
-            <Entrada type="number" min="0" step="0.01" value={config.precioBn} onChange={(e) => actualizar("precioBn", e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio impresión/copia Color (Bs.)</label>
-            <Entrada type="number" min="0" step="0.01" value={config.precioColor} onChange={(e) => actualizar("precioColor", e.target.value)} />
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-wide text-[var(--texto-suave)]">
+            Precios de venta
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio impresión B/N (Bs., sin IVA)</label>
+              <Entrada type="number" min="0" step="0.01" value={config.precioBn} onChange={(e) => actualizar("precioBn", e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio impresión Color (Bs., sin IVA)</label>
+              <Entrada type="number" min="0" step="0.01" value={config.precioColor} onChange={(e) => actualizar("precioColor", e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio copia B/N (Bs., sin IVA)</label>
+              <Entrada type="number" min="0" step="0.01" value={config.precioCopiaBn} onChange={(e) => actualizar("precioCopiaBn", e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[var(--texto-suave)]">Precio copia Color (Bs., sin IVA)</label>
+              <Entrada type="number" min="0" step="0.01" value={config.precioCopiaColor} onChange={(e) => actualizar("precioCopiaColor", e.target.value)} />
+            </div>
           </div>
         </div>
-        <p className="text-[11px] text-[var(--texto-suave)]">Esta configuración se usa en POS para cobrar impresiones/copias y se sincroniza en respaldos/nube.</p>
+        <p className="text-[11px] text-[var(--texto-suave)]">Hay cuatro precios fijos separados: impresión B/N, impresión color, copia B/N y copia color. El IVA del 16% se suma automáticamente al cobrar cuando el IVA global está activo.</p>
         <div className="flex justify-end gap-2">
           <Boton variante="secundario" onClick={onCerrar}>Cancelar</Boton>
           <Boton onClick={guardar} cargando={guardando}>Guardar configuración</Boton>

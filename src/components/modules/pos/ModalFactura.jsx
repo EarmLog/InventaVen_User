@@ -138,6 +138,12 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
               <span>-{formatearVes(venta.descuentoVes)}</span>
             </div>
           ) : null}
+          {Number(venta.baseExentaVes) > 0 ? (
+            <div className="flex justify-between text-slate-500">
+              <span>Base exenta</span>
+              <span>{formatearVes(venta.baseExentaVes)}</span>
+            </div>
+          ) : null}
           {venta.ivaVes > 0 ? (
             <div className="flex justify-between text-slate-500">
               <span>IVA ({venta.porcentajeIva}%)</span>

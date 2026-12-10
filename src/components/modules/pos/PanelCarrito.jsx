@@ -143,6 +143,12 @@ export default function PanelCarrito({
               <span>-{formatearVes(totales.descuentoVes)}</span>
             </div>
           ) : null}
+          {Number(totales.baseExentaVes) > 0 ? (
+            <div className="flex items-center justify-between text-[var(--texto-suave)]">
+              <span>Base exenta</span>
+              <span>{formatearVes(totales.baseExentaVes)}</span>
+            </div>
+          ) : null}
           {totales.ivaVes > 0 ? (
             <div className="flex items-center justify-between text-[var(--texto-suave)]">
               <span>IVA ({totales.porcentajeIva}%)</span>
