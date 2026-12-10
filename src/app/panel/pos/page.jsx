@@ -36,6 +36,7 @@ import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalRecargas from "@/components/modules/pos/ModalRecargas";
 import ModalImpresionesCopias from "@/components/modules/pos/ModalImpresionesCopias";
 import ModalEscaneoTicket from "@/components/modules/pos/ModalEscaneoTicket";
+import ModalBuscadorPrecios from "@/components/modules/inventario/ModalBuscadorPrecios";
 import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
@@ -78,6 +79,7 @@ export default function PaginaPOS() {
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [qrAbierto, setQrAbierto] = useState(false);
   const [recargasAbierto, setRecargasAbierto] = useState(false);
+  const [modalPrecios, setModalPrecios] = useState(false);
   const [modalImpresion, setModalImpresion] = useState({ abierto: false, tipo: "impresion" });
   const [ticketAbierto, setTicketAbierto] = useState(false);
 
@@ -406,6 +408,14 @@ export default function PaginaPOS() {
           </Etiqueta>
           <Boton
             variante="secundario"
+            onClick={() => setModalPrecios(true)}
+            title="Consultar precios de productos"
+          >
+            <Tag className="h-4 w-4 text-[var(--primario)]" />
+            Buscar precios
+          </Boton>
+          <Boton
+            variante="secundario"
             onClick={() => setRecargasAbierto(true)}
             title="Vender recargas"
           >
@@ -689,6 +699,13 @@ export default function PaginaPOS() {
           </div>
         ) : null}
       </Modal>
+
+      <ModalBuscadorPrecios
+        abierto={modalPrecios}
+        productos={productos}
+        ivaActivo={ivaActivo}
+        onCerrar={() => setModalPrecios(false)}
+      />
 
       <ModalCobro
         abierto={cobrando}

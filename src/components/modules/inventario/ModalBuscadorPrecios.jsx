@@ -86,7 +86,7 @@ export default function ModalBuscadorPrecios({
       onCerrar={onCerrar}
       titulo="Buscador de precios"
       descripcion="Consulta el precio de venta al cliente, incluido el IVA cuando corresponde."
-      ancho="lg"
+      ancho="2xl"
     >
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-[1.6fr_1fr]">
@@ -96,7 +96,7 @@ export default function ModalBuscadorPrecios({
               value={busqueda}
               onChange={(evento) => setBusqueda(evento.target.value)}
               placeholder="Buscar por nombre, SKU o código..."
-              className="pl-9"
+              className="py-3 pl-9 text-base"
               autoFocus
             />
           </div>
@@ -131,11 +131,11 @@ export default function ModalBuscadorPrecios({
             descripcion="Prueba con otro nombre, SKU, código o categoría."
           />
         ) : (
-          <div className="space-y-2">
+          <div className="grid gap-2 xl:grid-cols-2">
             {filas.map((fila) => (
               <div
                 key={fila.clave}
-                className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] p-3.5"
+                className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] p-4"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
@@ -158,10 +158,10 @@ export default function ModalBuscadorPrecios({
                   </div>
 
                   <div className="shrink-0 text-left sm:text-right">
-                    <p className="text-xl font-bold tracking-tight">
+                    <p className="text-4xl font-extrabold leading-none tracking-tight sm:text-5xl">
                       {formatearVes(fila.aplicaIva ? fila.totalVes : fila.precios.ves)}
                     </p>
-                    <p className="text-[11px] text-[var(--texto-suave)]">
+                    <p className="mt-1 text-sm font-semibold text-[var(--texto-suave)]">
                       {formatearUsd(fila.aplicaIva ? fila.totalUsd : fila.precios.usd)}
                     </p>
                     {fila.aplicaIva ? (
