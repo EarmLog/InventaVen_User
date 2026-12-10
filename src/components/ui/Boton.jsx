@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
+import BotonAyuda from "@/components/ui/BotonAyuda";
 
 const VARIANTES = {
   primario:
@@ -31,24 +32,28 @@ export default function Boton({
   disabled = false,
   className = "",
   type = "button",
+  ayudaClave,
   ...props
 }) {
   return (
-    <button
-      type={type}
-      disabled={disabled || cargando}
-      className={[
-        "inline-flex items-center justify-center rounded-xl font-semibold transition-all duration-150",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40",
-        "disabled:cursor-not-allowed disabled:opacity-55",
-        VARIANTES[variante] || VARIANTES.primario,
-        TAMANOS[tamano] || TAMANOS.md,
-        className,
-      ].join(" ")}
-      {...props}
-    >
-      {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-      {children}
-    </button>
+    <>
+      <button
+        type={type}
+        disabled={disabled || cargando}
+        className={[
+          "inline-flex items-center justify-center rounded-xl font-semibold transition-all duration-150",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primario)]/40",
+          "disabled:cursor-not-allowed disabled:opacity-55",
+          VARIANTES[variante] || VARIANTES.primario,
+          TAMANOS[tamano] || TAMANOS.md,
+          className,
+        ].join(" ")}
+        {...props}
+      >
+        {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        {children}
+      </button>
+      {ayudaClave ? <BotonAyuda clave={ayudaClave} /> : null}
+    </>
   );
 }

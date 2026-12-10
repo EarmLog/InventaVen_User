@@ -9,10 +9,12 @@ export default function PaginaFiscal() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">Cierre De Caja</h1>
+            <h1 className="text-2xl font-bold tracking-tight">
+              Facturación/Cierre de Caja
+            </h1>
           </div>
           <p className="mt-1 text-sm text-[var(--texto-suave)]">
-            Resumen fiscal, IVA del período, comprobantes y reservas de impuestos.
+            Facturación, resumen fiscal, IVA del período, comprobantes y reservas de impuestos.
           </p>
         </div>
         <Link

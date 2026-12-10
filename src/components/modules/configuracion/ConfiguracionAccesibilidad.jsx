@@ -7,6 +7,7 @@ import { aplicarModoAccesible, modoAccesibleActivo } from "@/lib/utilidades/acce
 import { useVoz } from "@/context/VozContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
 import Boton from "@/components/ui/Boton";
+import BotonAyuda from "@/components/ui/BotonAyuda";
 import Interruptor from "@/components/ui/Interruptor";
 import Selector from "@/components/ui/Selector";
 import { useEffect, useState } from "react";
@@ -134,6 +135,7 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
               Velocidad de voz
             </p>
+            <BotonAyuda clave="Velocidad de voz" />
             <Selector
               className="mt-2"
               value={String(config.velocidad ?? 1)}
@@ -152,6 +154,7 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
             <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
               Volumen de voz
             </p>
+            <BotonAyuda clave="Volumen de voz" />
             <Selector
               className="mt-2"
               value={String(config.volumen ?? 1)}
@@ -169,8 +172,8 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Boton onClick={() => void probarVoz()}>Probar voz</Boton>
-          <Boton variante="secundario" onClick={() => void escucharPantalla()}>
+          <Boton onClick={() => void probarVoz()} ayudaClave="Probar voz">Probar voz</Boton>
+          <Boton variante="secundario" onClick={() => void escucharPantalla()} ayudaClave="Escuchar pantalla">
             Escuchar pantalla
           </Boton>
         </div>
@@ -181,6 +184,7 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
             <p className="text-[11px] text-[var(--texto-suave)]">
               Aumento visual del texto.
             </p>
+            <BotonAyuda clave="Letras grandes" />
           </div>
           <Interruptor
             activo={letrasGrandes}

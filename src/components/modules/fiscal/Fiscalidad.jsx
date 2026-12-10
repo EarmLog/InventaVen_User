@@ -70,6 +70,7 @@ export default function Fiscalidad() {
   const [ticketVenta, setTicketVenta] = useState(null);
   const [ventaGestion, setVentaGestion] = useState(null);
   const [accionTicket, setAccionTicket] = useState(null);
+  const [comprasAbiertas, setComprasAbiertas] = useState(false);
 
   const ajustesMap = useMemo(
     () =>
@@ -575,7 +576,7 @@ export default function Fiscalidad() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--primario-fuerte)]">
-                Cierre De Caja · {periodoTexto}
+                Facturación/Cierre de Caja · {periodoTexto}
               </p>
               <p className="mt-1 text-3xl font-bold tracking-tight text-[var(--primario-fuerte)]">
                 {formatearVes(cierre.disponibleVes)}
@@ -605,18 +606,22 @@ export default function Fiscalidad() {
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
               IVA débito
             </p>
-            <p className="mt-1 text-lg font-bold">{formatearVes(cierre.ivaDebitoVes)}</p>
+            <p className="mt-1 text-lg font-bold">
+              {ivaActivo ? formatearVes(cierre.ivaDebitoVes) : "IVA desactivado"}
+            </p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
-              Ventas · {formatearUsd(cierre.ivaDebitoUsd)}
+              {ivaActivo ? `Ventas · ${formatearUsd(cierre.ivaDebitoUsd)}` : "IVA desactivado en Configuración"}
             </p>
           </div>
           <div className="border-b border-[var(--borde)] p-4 sm:border-r xl:border-b-0">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
               IVA crédito
             </p>
-            <p className="mt-1 text-lg font-bold">{formatearVes(cierre.ivaCreditoVes)}</p>
+            <p className="mt-1 text-lg font-bold">
+              {ivaActivo ? formatearVes(cierre.ivaCreditoVes) : "IVA desactivado"}
+            </p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
-              Compras · {formatearUsd(cierre.ivaCreditoUsd)}
+              {ivaActivo ? `Compras · ${formatearUsd(cierre.ivaCreditoUsd)}` : "IVA desactivado en Configuración"}
             </p>
           </div>
           <div className="p-4">
@@ -627,7 +632,9 @@ export default function Fiscalidad() {
               {formatearVes(cierre.reservasVes)}
             </p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
-              IVA neto: {formatearVes(cierre.ivaNetoVes)} · {formatearUsd(cierre.ivaNetoUsd)}
+              IVA neto:{" "}
+              {ivaActivo ? formatearVes(cierre.ivaNetoVes) : "IVA desactivado"} ·{" "}
+              {ivaActivo ? formatearUsd(cierre.ivaNetoUsd) : "IVA desactivado en Configuración"}
             </p>
           </div>
         </div>
@@ -844,47 +851,56 @@ export default function Fiscalidad() {
 
       <Tarjeta className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h3 className="text-sm font-bold">Compras registradas</h3>
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-            Total: {resumenCompras.totalUsd.toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
-          </span>
-        </div>
-        {comprasFiltradas.length === 0 ? (
-          <EstadoVacio
-            icono={FileText}
-            titulo="Sin compras en este rango"
-            descripcion="No se encontraron compras registradas para las fechas seleccionadas."
-          />
-        ) : (
-          <div className="space-y-2">
-            {comprasFiltradas.slice(0, 30).map((compra) => (
-              <div
-                key={compra.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0"
-              >
-                <div>
-                  <p className="font-semibold">{compra.numeroFactura || compra.codigo || "Compra local"}</p>
-                  <p className="text-[10px] text-[var(--texto-suave)]">{compra.fecha}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
-                    {compra.tipo || "compra"}
-                  </span>
-                  <span className="font-semibold">
-                    {Number(compra.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
-                  </span>
-                  <Boton variante="secundario" onClick={() => imprimirCompra(compra)}>
-                    <Printer className="h-4 w-4" />
-                    Imprimir
-                  </Boton>
-                  <Boton variante="peligro" onClick={() => eliminarCompraRegistrada(compra)}>
-                    <Trash2 className="h-4 w-4" />
-                  </Boton>
-                </div>
-              </div>
-            ))}
+          <div>
+            <h3 className="text-sm font-bold">Compras registradas</h3>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Total: {resumenCompras.totalUsd.toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD · {comprasFiltradas.length} compra(s)
+            </span>
           </div>
-        )}
+          <Boton variante="secundario" tamano="sm" onClick={() => setComprasAbiertas((actual) => !actual)}>
+            {comprasAbiertas ? "Ocultar" : "Ver"}
+          </Boton>
+        </div>
+        {comprasAbiertas ? (
+          <>
+            {comprasFiltradas.length === 0 ? (
+              <EstadoVacio
+                icono={FileText}
+                titulo="Sin compras en este rango"
+                descripcion="No se encontraron compras registradas para las fechas seleccionadas."
+              />
+            ) : (
+              <div className="space-y-2">
+                {comprasFiltradas.slice(0, 30).map((compra) => (
+                  <div
+                    key={compra.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0"
+                  >
+                    <div>
+                      <p className="font-semibold">{compra.numeroFactura || compra.codigo || "Compra local"}</p>
+                      <p className="text-[10px] text-[var(--texto-suave)]">{compra.fecha}</p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
+                        {compra.tipo || "compra"}
+                      </span>
+                      <span className="font-semibold">
+                        {Number(compra.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+                      </span>
+                      <Boton variante="secundario" onClick={() => imprimirCompra(compra)}>
+                        <Printer className="h-4 w-4" />
+                        Imprimir
+                      </Boton>
+                      <Boton variante="peligro" onClick={() => eliminarCompraRegistrada(compra)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Boton>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : null}
       </Tarjeta>
 
       {documentosFiscales.length === 0 ? (

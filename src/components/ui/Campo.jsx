@@ -1,8 +1,11 @@
 "use client";
 
+import BotonAyuda from "@/components/ui/BotonAyuda";
+
 export default function Campo({
   etiqueta,
   ayuda,
+  ayudaClave,
   error,
   requerido = false,
   children,
@@ -14,6 +17,7 @@ export default function Campo({
         <span className="mb-1.5 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
           {etiqueta}
           {requerido ? <span className="text-[var(--peligro)]">*</span> : null}
+          <BotonAyuda clave={ayudaClave || etiqueta} />
         </span>
       ) : null}
       {children}

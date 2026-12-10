@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import BotonAyuda from "@/components/ui/BotonAyuda";
 
 const CLASES_TONO = {
   primario: "bg-[var(--primario-suave)] text-[var(--primario)]",
@@ -14,6 +15,7 @@ const CLASES_TONO = {
 export default function SeccionConfiguracion({
   id,
   abierto,
+  ayudaClave = id,
   onAlternar,
   icono: Icono,
   titulo,
@@ -48,7 +50,10 @@ export default function SeccionConfiguracion({
             ) : null}
           </div>
         </div>
-        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--texto-suave)] transition-transform duration-200 group-open:rotate-180" />
+        <div className="flex shrink-0 items-center gap-1">
+          <BotonAyuda clave={ayudaClave} />
+          <ChevronDown className="h-4 w-4 text-[var(--texto-suave)] transition-transform duration-200 group-open:rotate-180" />
+        </div>
       </summary>
       <div className="border-t border-[var(--borde)] p-4 sm:p-5">{children}</div>
     </details>

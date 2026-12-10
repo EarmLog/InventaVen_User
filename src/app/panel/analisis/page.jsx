@@ -1398,9 +1398,9 @@ export default function PaginaAnalisis() {
       <div className="grid gap-4 xl:grid-cols-3">
         <Tarjeta className="min-w-0 p-4 sm:p-5">
           <div className="mb-2">
-            <h2 className="text-sm font-bold">Cierre De Caja</h2>
+            <h2 className="text-sm font-bold">Facturación/Cierre de Caja</h2>
             <p className="text-[11px] text-[var(--texto-suave)]">
-              Comprobantes y resumen imponible del período seleccionado.
+              Facturación, comprobantes y resumen imponible del período seleccionado.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">

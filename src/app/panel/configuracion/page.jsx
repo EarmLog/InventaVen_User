@@ -1185,8 +1185,9 @@ export default function PaginaConfiguracion() {
             </div>
 
             <p className="text-[11px] text-[var(--texto-suave)]">
-              El disponible estimado del Cierre De Caja resta estas reservas de las ventas
-              cobradas del período. Las ventas a crédito sin abonos no se consideran efectivo.
+              El disponible estimado de Facturación/Cierre de Caja resta estas reservas de las
+              ventas cobradas del período. Las ventas a crédito sin abonos no se consideran
+              efectivo.
             </p>
             <div className="flex justify-end">
               <Boton
@@ -1238,7 +1239,12 @@ export default function PaginaConfiguracion() {
             {esManual ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Etiqueta variante="advertencia">Usando tasa manual</Etiqueta>
-                <Boton variante="secundario" tamano="sm" onClick={restaurarTasaAutomatica}>
+                <Boton
+                  variante="secundario"
+                  tamano="sm"
+                  onClick={restaurarTasaAutomatica}
+                  ayudaClave="Usar tasa automática"
+                >
                   Usar tasa automática
                 </Boton>
               </div>
@@ -1282,6 +1288,7 @@ export default function PaginaConfiguracion() {
                 tamano="sm"
                 onClick={() => setModalBajadaAbierto(true)}
                 disabled={!Number(tasa) || recalculandoPrecios}
+                ayudaClave="Aplicar cambio de tasa a precios y saldos"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Aplicar cambio de tasa a precios y saldos
@@ -1338,6 +1345,7 @@ export default function PaginaConfiguracion() {
               onClick={crearCopiaNubeAhora}
               cargando={creandoCopiaNube}
               className="w-full"
+              ayudaClave="Crear copia ahora"
             >
               <Cloud className="h-4 w-4" />
               Crear copia ahora
@@ -1347,6 +1355,7 @@ export default function PaginaConfiguracion() {
               cargando={sincronizandoNube}
               variante="secundario"
               className="w-full"
+              ayudaClave="Sincronizar datos con Supabase ahora"
             >
               <RefreshCw className="h-4 w-4" />
               Sincronizar datos con Supabase ahora
@@ -1355,6 +1364,7 @@ export default function PaginaConfiguracion() {
               variante="secundario"
               onClick={abrirRestauracionNube}
               className="w-full"
+              ayudaClave="Restaurar desde la nube"
             >
               <RotateCcw className="h-4 w-4" />
               Restaurar desde la nube
@@ -1365,6 +1375,7 @@ export default function PaginaConfiguracion() {
                 onClick={descargar}
                 cargando={generando}
                 className="w-full"
+                ayudaClave="ZIP local"
               >
                 <CloudDownload className="h-4 w-4" />
                 ZIP local
@@ -1373,6 +1384,7 @@ export default function PaginaConfiguracion() {
                 variante="secundario"
                 onClick={() => entradaArchivo.current?.click()}
                 className="w-full"
+                ayudaClave="Restaurar ZIP"
               >
                 <CloudUpload className="h-4 w-4" />
                 Restaurar ZIP

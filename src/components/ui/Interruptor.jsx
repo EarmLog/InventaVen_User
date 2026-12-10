@@ -1,10 +1,13 @@
 "use client";
 
+import BotonAyuda from "@/components/ui/BotonAyuda";
+
 export default function Interruptor({
   activo = false,
   onCambio,
   etiqueta,
   descripcion,
+  ayudaClave,
   disabled = false,
 }) {
   return (
@@ -16,6 +19,7 @@ export default function Interruptor({
             {descripcion}
           </p>
         ) : null}
+        <BotonAyuda clase="mt-1.5" clave={ayudaClave || etiqueta} />
       </div>
       <button
         type="button"
