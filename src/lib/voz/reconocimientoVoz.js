@@ -19,7 +19,7 @@ export function crearInstanciaReconocimientoVoz({ onResultado, onTranscripcionPa
   instancia.lang = "es-VE";
   instancia.continuous = false;
   instancia.interimResults = true;
-  instancia.maxAlternatives = 1;
+  instancia.maxAlternatives = 3;
 
   let temporizadorLimite = null;
 
@@ -37,12 +37,23 @@ export function crearInstanciaReconocimientoVoz({ onResultado, onTranscripcionPa
     }, 15000);
   };
 
+  function mejorAlternativa(resultado) {
+    let mejor = resultado?.[0] || null;
+    for (let indice = 1; indice < (resultado?.length || 0); indice += 1) {
+      const actual = resultado[indice];
+      if ((Number(actual?.confidence) || 0) > (Number(mejor?.confidence) || 0)) {
+        mejor = actual;
+      }
+    }
+    return mejor?.transcript || "";
+  }
+
   instancia.onresult = (evento) => {
     let parcial = "";
     let final = "";
     for (let indice = evento.resultIndex; indice < evento.results.length; indice += 1) {
       const resultado = evento.results[indice];
-      const texto = resultado?.[0]?.transcript || "";
+      const texto = mejorAlternativa(resultado);
       if (resultado.isFinal) {
         final += texto;
       } else {

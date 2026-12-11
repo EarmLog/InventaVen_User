@@ -26,6 +26,9 @@ import { useVoz } from "@/context/VozContext";
 import {
   detectarIntencionVoz,
   detectarMetodoPago,
+  esConsultaPrecio,
+  esIntencionPago,
+  esIntencionVentaCobro,
   extraerCantidadDeComando,
   extraerIndiceOpcion,
   extraerMonto,
@@ -80,7 +83,7 @@ export default function AsistenteVozPOS({
   porcentajeIva,
   onConfirmSale,
 }) {
-  const { hablarCliente, silenciado, alternarSilencio, prepararVozOffline } = useVoz();
+  const { hablarCliente, silenciado, alternarSilencio, calentarVoz } = useVoz();
   const [abierto, setAbierto] = useState(false);
   const [estado, setEstado] = useState(ESTADOS.INACTIVO);
   const [mensaje, setMensaje] = useState(SALUDO);
@@ -171,20 +174,33 @@ export default function AsistenteVozPOS({
         return;
       }
       iniciarEscucha({ automatico: true });
-    }, 500);
+    }, 350);
   }
 
-  async function decir(texto, opciones = {}) {
+  function decir(texto, opciones = {}) {
     const limpio = String(texto || "").trim();
-    if (!limpio) return;
+    if (!limpio) return Promise.resolve(false);
     setMensaje(limpio);
     if (opciones.recordar !== false) ultimoMensajeRef.current = limpio;
+
+    let promesaVoz = null;
     if (opciones.hablar !== false) {
       detenerReconocimientoVoz(instanciaRef.current);
       instanciaRef.current = null;
-      await hablarCliente(limpio, { forzar: true });
+      promesaVoz = Promise.resolve(
+        hablarCliente(limpio, { forzar: true })
+      ).catch(() => false);
     }
-    if (opciones.autoEscuchar !== false) programarAutoEscucha();
+
+    if (opciones.autoEscuchar !== false) {
+      if (promesaVoz) {
+        void promesaVoz.finally(() => programarAutoEscucha());
+      } else {
+        programarAutoEscucha();
+      }
+    }
+
+    return promesaVoz || Promise.resolve(true);
   }
 
   async function fallar(mensajeError) {
@@ -239,7 +255,7 @@ export default function AsistenteVozPOS({
       setMensaje(SALUDO);
       ultimoMensajeRef.current = SALUDO;
     }
-    if (prepararVozOffline) void prepararVozOffline();
+    if (calentarVoz) void calentarVoz();
     iniciarEscucha();
   }
 
@@ -260,12 +276,21 @@ export default function AsistenteVozPOS({
     setError("");
   }
 
+  function esNavegadorBrave() {
+    if (typeof navigator === "undefined") return false;
+    return /Brave/i.test(navigator.userAgent || "") || navigator.brave != null;
+  }
+
   function manejarError(codigo) {
     detenerReconocimientoVoz(instanciaRef.current);
     instanciaRef.current = null;
     if (codigo === "no-speech" && manosLibresRef.current && abiertoRef.current) {
       setEstado(ESTADOS.INACTIVO);
       programarAutoEscucha();
+      return;
+    }
+    if (codigo === "aborted") {
+      setEstado(ESTADOS.INACTIVO);
       return;
     }
     const mensajeError =
@@ -275,16 +300,24 @@ export default function AsistenteVozPOS({
           ? "No te escuché. Toca Hablar e intenta de nuevo."
           : codigo === "audio-capture"
             ? "No se detectó ningún micrófono."
-            : codigo === "unsupported"
-              ? "Este navegador no soporta reconocimiento de voz. Usa Chrome o Edge."
-              : "No pude escuchar el comando.";
+            : codigo === "network"
+              ? "El reconocimiento necesita conexión a internet en este navegador. Revisa tu conexión."
+              : codigo === "language-not-supported"
+                ? "El idioma español no está disponible en este navegador. Prueba con Chrome."
+                : codigo === "unsupported"
+                  ? esNavegadorBrave()
+                    ? "Brave en Android no ofrece un reconocimiento de voz estable. Para hablar usa Chrome; el resto de la app funciona igual."
+                    : "Este navegador no soporta reconocimiento de voz. Usa Chrome o Edge."
+                  : "No pude escuchar el comando.";
     void fallar(mensajeError);
   }
 
   function iniciarEscucha() {
     if (!reconocimientoVozDisponible()) {
       void fallar(
-        "Este navegador no soporta reconocimiento de voz. Usa Chrome o Edge."
+        esNavegadorBrave()
+          ? "Brave en Android no ofrece un reconocimiento de voz estable. Para hablar usa Chrome; el resto de la app funciona igual."
+          : "Este navegador no soporta reconocimiento de voz. Usa Chrome o Edge."
       );
       return;
     }
@@ -408,8 +441,27 @@ export default function AsistenteVozPOS({
   }
 
   async function resolverOpcion(seleccion, contexto) {
+    if (seleccion.accion === "precio") {
+      await solicitarConfirmacionPrecio(seleccion.producto, seleccion.variante);
+      return;
+    }
+    if (seleccion.accion === "cobrar") {
+      await resolverOpcion(
+        { producto: seleccion.producto, variante: seleccion.variante },
+        { modo: "venta", cantidad: contexto.cantidad || 1 }
+      );
+      return;
+    }
     if (contexto.modo === "precio") {
       await solicitarConfirmacionPrecio(seleccion.producto, seleccion.variante);
+      return;
+    }
+    if (contexto.modo === "elegir") {
+      await preguntarPrecioOCobro(
+        seleccion.producto,
+        seleccion.variante,
+        contexto.cantidad || 1
+      );
       return;
     }
 
@@ -434,6 +486,79 @@ export default function AsistenteVozPOS({
     }
 
     await prepararVenta(producto, seleccion.variante, contexto.cantidad);
+  }
+
+  function textoOpcionesHabla(opciones, maximo = 3) {
+    return opciones
+      .slice(0, maximo)
+      .map((opcion, indice) => `${indice + 1}: ${opcion.nombre}`)
+      .join(". ");
+  }
+
+  async function preguntarPrecioOCobro(producto, variante, cantidad = 1) {
+    const opciones = [
+      {
+        nombre: "Consultar el precio",
+        accion: "precio",
+        producto,
+        variante,
+      },
+      { nombre: "Cobrarlo", accion: "cobrar", producto, variante },
+    ];
+    mostrarOpciones("accion", opciones, { modo: "accion", cantidad });
+    setEstado(ESTADOS.INACTIVO);
+    await decir(
+      `Encontré ${describirProducto(
+        producto,
+        variante
+      )}. ¿Quieres consultar el precio o cobrarlo?`
+    );
+  }
+
+  async function procesarPedido(texto) {
+    const cantidad = Math.max(1, extraerCantidadDeComando(texto));
+    const consulta = extraerTextoDeProducto(texto);
+    if (!consulta) {
+      setEstado(ESTADOS.INACTIVO);
+      await decir("¿Qué producto necesitas?");
+      return;
+    }
+
+    const candidatos = buscarCandidatosVoz({ texto: consulta, productos });
+    if (candidatos.length === 0) {
+      setEstado(ESTADOS.INACTIVO);
+      await decir(
+        `No encontré "${consulta}" en tu inventario activo. Intenta con otro nombre.`
+      );
+      return;
+    }
+
+    const ambiguo =
+      candidatos.length > 1 &&
+      candidatos[1].puntuacion >= candidatos[0].puntuacion - 20;
+    if (ambiguo) {
+      const opciones = candidatos.slice(0, 5).map((candidato) => ({
+        nombre: candidato.variante
+          ? `${candidato.producto.nombre} ${candidato.variante.nombre}`
+          : candidato.producto.nombre,
+        producto: candidato.producto,
+        variante: candidato.variante,
+      }));
+      mostrarOpciones("producto", opciones, { modo: "elegir", cantidad });
+      setEstado(ESTADOS.INACTIVO);
+      await decir(
+        `Encontré varias coincidencias. ${textoOpcionesHabla(
+          opciones
+        )}. ¿Cuál? Di el número o el nombre.`
+      );
+      return;
+    }
+
+    await preguntarPrecioOCobro(
+      candidatos[0].producto,
+      candidatos[0].variante,
+      cantidad
+    );
   }
 
   async function procesarPrecio(texto) {
@@ -468,9 +593,9 @@ export default function AsistenteVozPOS({
       mostrarOpciones("producto", opciones, { modo: "precio" });
       setEstado(ESTADOS.INACTIVO);
       await decir(
-        `Encontré varios productos. ${opciones
-          .map((opcion, indice) => `${indice + 1}: ${opcion.nombre}`)
-          .join(". ")}. ¿Cuál quieres consultar?`
+        `Encontré varias coincidencias. ${textoOpcionesHabla(
+          opciones
+        )}. ¿Cuál quieres consultar? Di el número o el nombre.`
       );
       return;
     }
@@ -514,9 +639,9 @@ export default function AsistenteVozPOS({
       mostrarOpciones("producto", opciones, { modo: "venta", cantidad });
       setEstado(ESTADOS.INACTIVO);
       await decir(
-        `Encontré varios productos. ${opciones
-          .map((opcion, indice) => `${indice + 1}: ${opcion.nombre}`)
-          .join(". ")}. ¿Cuál quieres cobrar?`
+        `Encontré varias coincidencias. ${textoOpcionesHabla(
+          opciones
+        )}. ¿Cuál quieres cobrar? Di el número o el nombre.`
       );
       return;
     }
@@ -609,6 +734,17 @@ export default function AsistenteVozPOS({
         let seleccion = indice ? opciones[indice - 1] : null;
         if (!seleccion) {
           seleccion = opciones.find((opcion) => coincideOpcion(texto, opcion.nombre));
+        }
+        if (!seleccion && pendienteActual.tipo === "accion") {
+          const limpio = normalizarTextoVoz(texto);
+          if (esConsultaPrecio(limpio)) {
+            seleccion = opciones.find((opcion) => opcion.accion === "precio");
+          } else if (
+            esIntencionVentaCobro(limpio) ||
+            esIntencionPago(limpio)
+          ) {
+            seleccion = opciones.find((opcion) => opcion.accion === "cobrar");
+          }
         }
         if (seleccion) {
           guardarPendiente(null);
@@ -714,13 +850,22 @@ export default function AsistenteVozPOS({
         await procesarPrecio(texto);
         return;
       }
-      if (intencion === "venta") {
+      if (intencion === "venta" || intencion === "pago") {
         guardarConsultaPrecio(null);
         guardarSolicitud(null, null);
         guardarPasoPago(null);
         guardarMetodoPago(null);
         guardarMontoRecibido(null);
         await procesarVenta(texto);
+        return;
+      }
+      if (intencion === "producto") {
+        guardarConsultaPrecio(null);
+        guardarSolicitud(null, null);
+        guardarPasoPago(null);
+        guardarMetodoPago(null);
+        guardarMontoRecibido(null);
+        await procesarPedido(texto);
         return;
       }
 

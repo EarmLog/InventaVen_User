@@ -51,6 +51,19 @@ const serwist = new Serwist({
       }),
     },
     {
+      matcher: ({ url }) => url.pathname.startsWith("/ocr/"),
+      handler: new CacheFirst({
+        cacheName: "ocr-recursos",
+        plugins: [
+          new ExpirationPlugin({
+            maxEntries: 10,
+            maxAgeSeconds: 365 * 24 * 60 * 60,
+            purgeOnQuotaError: false,
+          }),
+        ],
+      }),
+    },
+    {
       matcher: ({ url }) =>
         url.pathname.startsWith("/api/") ||
         url.hostname.endsWith(".supabase.co"),

@@ -14,6 +14,7 @@ import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import { detenerVoz, hablarTextoVoz } from "@/lib/voz/sintesisVoz";
 import {
   VOZ_OFFLINE_POR_DEFECTO,
+  calentarVozOffline,
   descargarVoz,
   ttsOfflineSoportado,
   vozDescargada,
@@ -28,6 +29,8 @@ const OPCIONES_POR_DEFECTO = {
   vozCliente: true,
   vozOffline: true,
   vozOfflineId: VOZ_OFFLINE_POR_DEFECTO,
+  motor: "auto",
+  vozNavegadorUri: "",
 };
 
 const CLAVES_VOZ = [
@@ -39,7 +42,11 @@ const CLAVES_VOZ = [
   CLAVES_AJUSTES.VOZ_CLIENTE,
   CLAVES_AJUSTES.VOZ_OFFLINE,
   CLAVES_AJUSTES.VOZ_OFFLINE_ID,
+  CLAVES_AJUSTES.VOZ_MOTOR,
+  CLAVES_AJUSTES.VOZ_NAVEGADOR_URI,
 ];
+
+const MOTORES_VALIDOS = ["auto", "piper", "navegador", "ninguno"];
 
 const ESTADO_DESCARGA_INICIAL = {
   estado: "inactivo",
@@ -56,6 +63,7 @@ const VozContexto = createContext({
   silenciado: false,
   alternarSilencio: () => {},
   prepararVozOffline: async () => false,
+  calentarVoz: async () => false,
   estadoDescarga: ESTADO_DESCARGA_INICIAL,
 });
 
@@ -90,6 +98,10 @@ export function ProveedorVoz({ children }) {
         vozOfflineId:
           String(valorAjuste(valores[7], VOZ_OFFLINE_POR_DEFECTO) || "") ||
           VOZ_OFFLINE_POR_DEFECTO,
+        motor: MOTORES_VALIDOS.includes(valorAjuste(valores[8], "auto"))
+          ? valorAjuste(valores[8], "auto")
+          : "auto",
+        vozNavegadorUri: String(valorAjuste(valores[9], "") || ""),
       };
       setConfig(nueva);
       setListo(true);
@@ -116,6 +128,8 @@ export function ProveedorVoz({ children }) {
         volume: Number(config.volumen) || 1,
         offline: config.vozOffline !== false,
         voiceId: config.vozOfflineId,
+        motor: config.motor || "auto",
+        vozNavegadorUri: config.vozNavegadorUri || "",
         ...opciones,
       });
       return resultado;
@@ -182,6 +196,19 @@ export function ProveedorVoz({ children }) {
     [config.vozOfflineId]
   );
 
+  const calentarVoz = useCallback(async () => {
+    if (config.motor === "navegador" || config.motor === "ninguno") return false;
+    if (config.vozOffline === false) return false;
+    const vozId = config.vozOfflineId || VOZ_OFFLINE_POR_DEFECTO;
+    try {
+      const disponible = await vozDescargada(vozId);
+      if (!disponible) return false;
+      return await calentarVozOffline(vozId);
+    } catch {
+      return false;
+    }
+  }, [config.motor, config.vozOffline, config.vozOfflineId]);
+
   const probarVoz = useCallback(async (texto = "Hola, InventaVen. La voz está activa.") => {
     const resultado = await hablar(texto, { forzar: true });
     return resultado;
@@ -214,6 +241,7 @@ export function ProveedorVoz({ children }) {
       silenciado,
       alternarSilencio,
       prepararVozOffline,
+      calentarVoz,
       estadoDescarga,
     }),
     [
@@ -227,6 +255,7 @@ export function ProveedorVoz({ children }) {
       silenciado,
       alternarSilencio,
       prepararVozOffline,
+      calentarVoz,
       estadoDescarga,
     ]
   );

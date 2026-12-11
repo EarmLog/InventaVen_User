@@ -42,9 +42,58 @@ const PALABRAS_PRECIO = [
   "cuestan",
   "vale",
   "valen",
+  "sale",
+  "salen",
+  "esta",
+  "estan",
   "cotiza",
   "cotizacion",
   "cotizame",
+  "cobran",
+];
+
+const PALABRAS_PEDIDO = [
+  "dame",
+  "damelo",
+  "pasame",
+  "traeme",
+  "quiero",
+  "necesito",
+  "llevo",
+  "llevame",
+  "me das",
+  "me llevo",
+];
+
+const FILLER_PRODUCTO = [
+  "de",
+  "del",
+  "la",
+  "el",
+  "los",
+  "las",
+  "lo",
+  "un",
+  "una",
+  "unos",
+  "unas",
+  "mi",
+  "mis",
+  "para",
+  "por",
+  "favor",
+  "dame",
+  "damelo",
+  "pasame",
+  "traeme",
+  "quiero",
+  "necesito",
+  "llevo",
+  "llevame",
+  "me",
+  "das",
+  "que",
+  "tiene",
 ];
 
 function normalizar(valor) {
@@ -76,7 +125,23 @@ export function tokens(valor) {
 export function esIntencionVentaCobro(valor) {
   const texto = normalizar(valor);
   if (!texto) return false;
-  return /(cobr|vend|agreg|sum|compr)/.test(texto);
+  return /\b(cobr\w*|vend\w*|agrega\w*|agregar|suma\w*|compr\w*|factur\w*|lleva\w*)\b/.test(
+    texto
+  );
+}
+
+export function esIntencionPago(valor) {
+  const texto = normalizar(valor);
+  if (!texto) return false;
+  return /\b(pago|paga|pagar|pagare|abono|abona|abonar)\b/.test(texto);
+}
+
+export function esPedidoSinAccion(valor) {
+  const texto = normalizar(valor);
+  if (!texto) return false;
+  return PALABRAS_PEDIDO.some((palabra) =>
+    new RegExp(`\\b${palabra}\\b`).test(texto)
+  );
 }
 
 export function esConsultaPrecio(valor) {
@@ -100,10 +165,12 @@ export function detectarIntencionVoz(valor) {
     return "ayuda";
   }
   if (esConsultaPrecio(texto)) return "precio";
+  if (esIntencionPago(texto)) return "pago";
   if (esIntencionVentaCobro(texto)) return "venta";
   if (/\b(si|confirmo|confirmar|dale|ok|okay|correcto|listo|exacto)\b/.test(texto)) {
     return "confirmar";
   }
+  if (esPedidoSinAccion(texto)) return "producto";
   return "desconocida";
 }
 
@@ -166,10 +233,10 @@ export function extraerTextoDeProducto(valor) {
     .split(" ")
     .filter((palabra) => {
       if (!palabra) return false;
-      if (/(cobr|vend|agreg|sum|compr)/.test(palabra)) return false;
-      return !["de", "del", "la", "el", "los", "las", "lo", "mi", "mis", "para", "por"].includes(
-        palabra
-      );
+      if (/(cobr|vend|agreg|sum|compr|factur|lleva)/.test(palabra)) {
+        return false;
+      }
+      return !FILLER_PRODUCTO.includes(palabra);
     });
   return salida.join(" ").trim();
 }

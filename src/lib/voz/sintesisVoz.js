@@ -17,16 +17,48 @@ function soporteSintesisNavegador() {
   );
 }
 
-function obtenerVozPrincipal(idioma) {
-  if (!soporteSintesisNavegador()) return null;
-  const voces = window.speechSynthesis.getVoices?.() || [];
-  const objetivo = String(idioma || "es-ve").toLowerCase().replace("_", "-");
-  const es = voces.filter((voz) =>
+function vocesEspanol() {
+  if (!soporteSintesisNavegador()) return [];
+  return (window.speechSynthesis.getVoices?.() || []).filter((voz) =>
     String(voz?.lang || "")
       .toLowerCase()
       .replace("_", "-")
       .startsWith("es")
   );
+}
+
+export function listarVocesNavegador() {
+  const prioridad = ["es-ve", "es-us", "es-419", "es-mx", "es-es"];
+  return vocesEspanol()
+    .map((voz) => ({
+      uri: voz.voiceURI,
+      nombre: voz.name,
+      idioma: voz.lang,
+      local: voz.localService !== false,
+      predeterminada: voz.default === true,
+    }))
+    .sort((a, b) => {
+      const ia = prioridad.findIndex((codigo) =>
+        String(a.idioma || "").toLowerCase().startsWith(codigo)
+      );
+      const ib = prioridad.findIndex((codigo) =>
+        String(b.idioma || "").toLowerCase().startsWith(codigo)
+      );
+      const pa = ia === -1 ? prioridad.length : ia;
+      const pb = ib === -1 ? prioridad.length : ib;
+      if (pa !== pb) return pa - pb;
+      return String(a.nombre).localeCompare(String(b.nombre));
+    });
+}
+
+function obtenerVozPrincipal(idioma, uriPreferida) {
+  const es = vocesEspanol();
+  if (!es.length) return null;
+  if (uriPreferida) {
+    const elegida = es.find((voz) => voz.voiceURI === uriPreferida);
+    if (elegida) return elegida;
+  }
+  const objetivo = String(idioma || "es-ve").toLowerCase().replace("_", "-");
   return (
     es.find(
       (voz) => String(voz?.lang || "").toLowerCase().replace("_", "-") === objetivo
@@ -36,6 +68,12 @@ function obtenerVozPrincipal(idioma) {
         .toLowerCase()
         .replace("_", "-")
         .startsWith("es-ve")
+    ) ||
+    es.find((voz) =>
+      String(voz?.lang || "")
+        .toLowerCase()
+        .replace("_", "-")
+        .startsWith("es-us")
     ) ||
     es[0] ||
     null
@@ -107,8 +145,11 @@ async function hablarConNavegador(texto, opciones = {}) {
 
     const enunciado = new window.SpeechSynthesisUtterance(String(texto ?? ""));
     enunciado.lang = opciones.idioma || "es-VE";
-    const voz = obtenerVozPrincipal(opciones.idioma);
-    if (voz) enunciado.voice = voz;
+    const voz = obtenerVozPrincipal(opciones.idioma, opciones.vozNavegadorUri);
+    if (voz) {
+      enunciado.voice = voz;
+      enunciado.lang = voz.lang || enunciado.lang;
+    }
     enunciado.rate = Number(opciones.rate) || 1;
     enunciado.pitch = Number(opciones.pitch) || 1;
     enunciado.volume = Number(opciones.volume) || 1;
@@ -121,7 +162,10 @@ async function hablarConNavegador(texto, opciones = {}) {
       finalizar(false);
     };
 
-    const estimado = Math.min(60000, 5000 + String(texto ?? "").length * 130);
+    const estimado = Math.min(
+      15000,
+      1800 + String(texto ?? "").length * 85
+    );
     temporizador = setTimeout(() => finalizar(true), estimado);
 
     try {
@@ -138,9 +182,14 @@ export async function hablarTextoVoz(texto, opciones = {}) {
   const limpio = String(texto ?? "").trim();
   if (!limpio) return false;
 
+  detenerVoz();
+
+  const motor = opciones.motor || "auto";
+  if (motor === "ninguno") return false;
+
   const voiceId = opciones.voiceId || VOZ_OFFLINE_POR_DEFECTO;
 
-  if (opciones.offline !== false) {
+  if (motor !== "navegador" && opciones.offline !== false) {
     try {
       const disponible = await vozDescargada(voiceId);
       if (disponible) {
@@ -148,9 +197,11 @@ export async function hablarTextoVoz(texto, opciones = {}) {
         if (hablado) return true;
       }
     } catch (error) {
-      console.warn("Voz offline no disponible, se usa la del navegador:", error);
+      console.warn("Voz offline no disponible:", error);
     }
   }
+
+  if (motor === "piper") return false;
 
   return hablarConNavegador(limpio, opciones);
 }

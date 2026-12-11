@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Camera, CheckCircle2, FileSearch, ImagePlus, QrCode, TriangleAlert } from "lucide-react";
+import { Camera, CheckCircle2, FileSearch, ImagePlus, QrCode, ScanText, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
+import Alerta from "@/components/ui/Alerta";
 import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
 import ModalEmparejamientoQR from "@/components/ui/ModalEmparejamientoQR";
 import { analizarTextoTicket } from "@/lib/utilidades/ticket";
+import { leerTicketConOcr, ocrSoportado } from "@/lib/ocr/ocrTicket";
 
 export default function ModalEscaneoTicket({
   abierto,
@@ -20,6 +22,9 @@ export default function ModalEscaneoTicket({
   const [resultados, setResultados] = useState([]);
   const [analizado, setAnalizado] = useState(false);
   const [modalQr, setModalQr] = useState(false);
+  const [ocrActivo, setOcrActivo] = useState(false);
+  const [ocrProgreso, setOcrProgreso] = useState(null);
+  const [ocrError, setOcrError] = useState("");
 
   useEffect(() => {
     if (!abierto) return;
@@ -28,6 +33,9 @@ export default function ModalEscaneoTicket({
     setResultados([]);
     setAnalizado(false);
     setModalQr(false);
+    setOcrActivo(false);
+    setOcrProgreso(null);
+    setOcrError("");
   }, [abierto]);
 
   const seleccionados = useMemo(
@@ -50,12 +58,37 @@ export default function ModalEscaneoTicket({
     toast.success("Texto recibido desde el teléfono.");
   }
 
-  function analizar() {
-    const salida = analizarTextoTicket(texto, productos);
+  function analizar(entrada = texto) {
+    const salida = analizarTextoTicket(entrada, productos);
     setResultados(salida);
     setAnalizado(true);
     if (!salida.length) {
       toast.info("No se detectaron líneas de productos. Revisa el texto del ticket.");
+    }
+  }
+
+  async function leerConOcr() {
+    if (!imagen?.archivo) {
+      toast.error("Carga primero una foto del ticket.");
+      return;
+    }
+    setOcrActivo(true);
+    setOcrError("");
+    setOcrProgreso({ progreso: 0, mensaje: "Preparando OCR..." });
+    try {
+      const salida = await leerTicketConOcr(imagen.archivo, setOcrProgreso);
+      if (!salida) {
+        toast.info("No se detectó texto en la foto. Prueba con mejor luz o escríbelo a mano.");
+        return;
+      }
+      setTexto(salida);
+      analizar(salida);
+      toast.success("Texto reconocido con OCR.");
+    } catch (error) {
+      setOcrError(error?.message || "No se pudo leer la foto del ticket.");
+      toast.error("No se pudo leer la foto del ticket.");
+    } finally {
+      setOcrActivo(false);
     }
   }
 
@@ -121,6 +154,43 @@ export default function ModalEscaneoTicket({
                 </div>
               </div>
             )}
+
+            <Boton
+              variante="secundario"
+              onClick={() => void leerConOcr()}
+              cargando={ocrActivo}
+              disabled={!imagen?.archivo || !ocrSoportado()}
+              className="w-full"
+            >
+              <ScanText className="h-4 w-4" />
+              Leer foto con OCR
+            </Boton>
+            {ocrProgreso && ocrActivo ? (
+              <div>
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--superficie-3)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--primario)] transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        Math.min(1, Number(ocrProgreso.progreso) || 0) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-[var(--texto-suave)]">
+                  {ocrProgreso.mensaje || "Procesando imagen..."}
+                </p>
+              </div>
+            ) : null}
+            {ocrError ? (
+              <Alerta tipo="error" titulo="OCR no disponible">
+                {ocrError}
+              </Alerta>
+            ) : null}
+            <p className="text-[10px] text-[var(--texto-tenue)]">
+              El OCR es local y puede tardar unos segundos en teléfonos. Si no
+              está descargado, se guardará para usarlo sin internet.
+            </p>
           </div>
 
           <div className="space-y-3">
@@ -139,7 +209,7 @@ export default function ModalEscaneoTicket({
                 <QrCode className="h-4 w-4" />
                 Usar teléfono
               </Boton>
-              <Boton variante="secundario" onClick={analizar}>
+              <Boton variante="secundario" onClick={() => analizar()}>
                 <FileSearch className="h-4 w-4" />
                 Analizar texto
               </Boton>

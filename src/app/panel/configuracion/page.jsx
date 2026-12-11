@@ -30,6 +30,7 @@ import { useTema } from "@/context/TemaContext";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
 import ConfiguracionAccesibilidad from "@/components/modules/configuracion/ConfiguracionAccesibilidad";
 import EstadoOffline from "@/components/modules/configuracion/EstadoOffline";
+import RecursosDescargados from "@/components/modules/configuracion/RecursosDescargados";
 import PanelDiagnostico from "@/components/modules/configuracion/PanelDiagnostico";
 import Boton from "@/components/ui/Boton";
 import Campo from "@/components/ui/Campo";
@@ -1031,6 +1032,18 @@ export default function PaginaConfiguracion() {
           abierto={seccionAbierta === "accesibilidad"}
           onAlternar={alternarSeccion}
         />
+
+        <SeccionConfiguracion
+          id="recursos"
+          abierto={seccionAbierta === "recursos"}
+          onAlternar={alternarSeccion}
+          icono={HardDrive}
+          titulo="Recursos descargados"
+          descripcion="Administra las voces, el OCR y la app guardada en este dispositivo."
+          tono="info"
+        >
+          <RecursosDescargados />
+        </SeccionConfiguracion>
 
         <SeccionConfiguracion
           id="comisiones"
