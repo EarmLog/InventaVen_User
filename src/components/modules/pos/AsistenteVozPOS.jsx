@@ -232,6 +232,7 @@ export default function AsistenteVozPOS({
     abiertoRef.current = true;
     setError("");
     setTranscripcion("");
+    setTranscripcionParcial("");
     setEstado(ESTADOS.INACTIVO);
     estadoRef.current = ESTADOS.INACTIVO;
     if (!ultimoMensajeRef.current) {
@@ -239,7 +240,7 @@ export default function AsistenteVozPOS({
       ultimoMensajeRef.current = SALUDO;
     }
     if (prepararVozOffline) void prepararVozOffline();
-    void decir(ultimoMensajeRef.current || SALUDO, { recordar: false });
+    iniciarEscucha();
   }
 
   function cerrarAsistente() {

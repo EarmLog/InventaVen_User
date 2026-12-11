@@ -158,6 +158,7 @@ export const CLAVES_AJUSTES = {
   VOZ_CLIENTE: "vozCliente",
   VOZ_OFFLINE: "vozOffline",
   VOZ_OFFLINE_ID: "vozOfflineId",
+  BARRA_COMPACTA: "barraCompacta",
   ACTUALIZAR_PRECIOS_AUTO: "actualizarPreciosAuto",
   TASA_USD: "tasaUsd",
   TASA_ACTUALIZADA_EN: "tasaActualizadaEn",

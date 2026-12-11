@@ -110,7 +110,7 @@ export default function PaginaConfiguracion() {
   } = useTasa();
   const { tema, cambiarTema } = useTema();
 
-  const [seccionAbierta, setSeccionAbierta] = useState("negocio");
+  const [seccionAbierta, setSeccionAbierta] = useState(null);
 
   const [nombreNegocio, setNombreNegocio] = useState("");
   const [tipoCuenta, setTipoCuenta] = useState("personal");

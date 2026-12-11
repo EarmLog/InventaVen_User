@@ -10,6 +10,8 @@ import {
   FileText,
   HandCoins,
   LayoutDashboard,
+  Lock,
+  LockOpen,
   ScanBarcode,
   Settings,
   ShieldCheck,
@@ -35,7 +37,7 @@ const ENLACES = [
   { href: "/panel/configuracion", etiqueta: "Configuración", Icono: Settings },
 ];
 
-function Contenido({ perfil, alNavegar }) {
+function Contenido({ perfil, alNavegar, compacta = false, onAlternarCompacta }) {
   const pathname = usePathname();
   const dias = Number(perfil?.diasLicencia ?? 0);
   const pendientes =
@@ -59,28 +61,39 @@ function Contenido({ perfil, alNavegar }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 px-5 py-5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primario)] text-white shadow-lg shadow-emerald-900/20">
+      <div
+        className={[
+          "flex items-center gap-3 py-5",
+          compacta ? "justify-center px-2" : "px-5",
+        ].join(" ")}
+      >
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primario)] text-white shadow-lg shadow-emerald-900/20">
           <Boxes className="h-5 w-5" />
         </div>
-        <div>
-          <p className="text-base font-bold tracking-tight">InventaVen</p>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--texto-tenue)]">
-            Gestión de negocio
+        {compacta ? null : (
+          <div className="min-w-0">
+            <p className="text-base font-bold tracking-tight">InventaVen</p>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--texto-tenue)]">
+              Gestión de negocio
+            </p>
+          </div>
+        )}
+      </div>
+
+      {compacta ? null : (
+        <div className="mx-4 mb-4 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2.5">
+          <p className="truncate text-xs font-semibold text-[var(--texto)]">
+            {perfil?.nombreNegocio || "Mi negocio"}
+          </p>
+          <p className="mt-0.5 truncate text-[10px] text-[var(--texto-suave)]">
+            {perfil?.correo || "Cuenta InventaVen"}
           </p>
         </div>
-      </div>
+      )}
 
-      <div className="mx-4 mb-4 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2.5">
-        <p className="truncate text-xs font-semibold text-[var(--texto)]">
-          {perfil?.nombreNegocio || "Mi negocio"}
-        </p>
-        <p className="mt-0.5 truncate text-[10px] text-[var(--texto-suave)]">
-          {perfil?.correo || "Cuenta InventaVen"}
-        </p>
-      </div>
-
-      <nav className="flex-1 space-y-1 px-3">
+      <nav
+        className={["flex-1 space-y-1", compacta ? "px-2" : "px-3"].join(" ")}
+      >
         {ENLACES.map(({ href, etiqueta, Icono }) => {
           const activo =
             href === "/panel" ? pathname === "/panel" : pathname.startsWith(href);
@@ -91,16 +104,29 @@ function Contenido({ perfil, alNavegar }) {
               key={href}
               href={href}
               onClick={alNavegar}
+              title={etiqueta}
+              aria-label={etiqueta}
               className={[
-                "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                "group relative flex items-center rounded-xl text-sm font-medium transition",
+                compacta ? "justify-center px-0 py-3" : "gap-3 px-3 py-2.5",
                 activo
                   ? "bg-[var(--primario)] text-white shadow-sm"
                   : "text-[var(--texto-suave)] hover:bg-[var(--superficie-2)] hover:text-[var(--texto)]",
               ].join(" ")}
             >
-              <Icono className="h-[18px] w-[18px]" />
-              <span className="flex-1">{etiqueta}</span>
-              {cantidad > 0 ? (
+              <Icono className={compacta ? "h-5 w-5" : "h-[18px] w-[18px]"} />
+              {compacta ? null : <span className="flex-1">{etiqueta}</span>}
+              {compacta ? (
+                cantidad > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className={[
+                      "absolute right-2 top-2 h-2 w-2 rounded-full",
+                      activo ? "bg-white" : "bg-[var(--advertencia)]",
+                    ].join(" ")}
+                  />
+                ) : null
+              ) : cantidad > 0 ? (
                 <span
                   aria-label={`${cantidad} registros entre deudas y ventas pendientes`}
                   className={[
@@ -125,45 +151,92 @@ function Contenido({ perfil, alNavegar }) {
         })}
       </nav>
 
-      <div className="m-3 rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3.5">
-        <div className="flex items-center gap-2">
-          <ShieldCheck
+      {onAlternarCompacta ? (
+        <div className={compacta ? "px-2 pb-2" : "px-3 pb-2"}>
+          <button
+            type="button"
+            onClick={onAlternarCompacta}
+            aria-pressed={!compacta}
+            title={compacta ? "Mostrar barra completa" : "Mostrar solo iconos"}
+            aria-label={
+              compacta ? "Mostrar barra completa" : "Mostrar solo iconos"
+            }
             className={[
-              "h-4 w-4",
-              dias > 0 ? "text-[var(--primario)]" : "text-[var(--peligro)]",
+              "flex w-full items-center rounded-xl text-[11px] font-semibold transition",
+              compacta ? "justify-center px-0 py-2.5" : "gap-2 px-3 py-2.5",
+              compacta
+                ? "text-[var(--texto-suave)] hover:bg-[var(--superficie-2)] hover:text-[var(--texto)]"
+                : "bg-[var(--primario-suave)] text-[var(--primario-fuerte)]",
             ].join(" ")}
-          />
-          <p className="text-xs font-semibold text-[var(--texto)]">
-            {dias > 0 ? `Licencia activa` : "Licencia vencida"}
+          >
+            {compacta ? (
+              <LockOpen className="h-4 w-4" />
+            ) : (
+              <Lock className="h-4 w-4" />
+            )}
+            {compacta ? null : <span>Barra completa</span>}
+          </button>
+        </div>
+      ) : null}
+
+      {compacta ? null : (
+        <div className="m-3 rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3.5">
+          <div className="flex items-center gap-2">
+            <ShieldCheck
+              className={[
+                "h-4 w-4",
+                dias > 0 ? "text-[var(--primario)]" : "text-[var(--peligro)]",
+              ].join(" ")}
+            />
+            <p className="text-xs font-semibold text-[var(--texto)]">
+              {dias > 0 ? `Licencia activa` : "Licencia vencida"}
+            </p>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--texto-suave)]">
+            {dias > 0
+              ? `Te quedan ${dias} día${dias === 1 ? "" : "s"} de licencia.`
+              : "Tu licencia está en cero. Puedes seguir usando la app."}
+          </p>
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--superficie-3)]">
+            <div
+              className={[
+                "h-full rounded-full transition-all",
+                dias > 0 ? "bg-[var(--primario)]" : "bg-[var(--peligro)]",
+              ].join(" ")}
+              style={{
+                width: `${Math.min(100, Math.max(4, (dias / 30) * 100))}%`,
+              }}
+            />
+          </div>
+          <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
+            Inventario y ventas guardados en este dispositivo.
           </p>
         </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-[var(--texto-suave)]">
-          {dias > 0
-            ? `Te quedan ${dias} día${dias === 1 ? "" : "s"} de licencia.`
-            : "Tu licencia está en cero. Puedes seguir usando la app."}
-        </p>
-        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--superficie-3)]">
-          <div
-            className={[
-              "h-full rounded-full transition-all",
-              dias > 0 ? "bg-[var(--primario)]" : "bg-[var(--peligro)]",
-            ].join(" ")}
-            style={{ width: `${Math.min(100, Math.max(4, (dias / 30) * 100))}%` }}
-          />
-        </div>
-        <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
-          Inventario y ventas guardados en este dispositivo.
-        </p>
-      </div>
+      )}
     </div>
   );
 }
 
-export default function BarraLateral({ abierto, onCerrar, perfil }) {
+export default function BarraLateral({
+  abierto,
+  onCerrar,
+  perfil,
+  compacta = false,
+  onAlternarCompacta,
+}) {
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[var(--borde)] bg-[var(--superficie)] lg:block">
-        <Contenido perfil={perfil} />
+      <aside
+        className={[
+          "fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[var(--borde)] bg-[var(--superficie)] transition-[width] duration-200 lg:block",
+          compacta ? "lg:w-20" : "lg:w-64",
+        ].join(" ")}
+      >
+        <Contenido
+          perfil={perfil}
+          compacta={compacta}
+          onAlternarCompacta={onAlternarCompacta}
+        />
       </aside>
 
       {abierto ? (

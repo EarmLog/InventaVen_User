@@ -48,6 +48,7 @@ function ContenidoPanel({ children }) {
   const { tasa } = useTasa();
   const { listo, recargar } = useConfiguracion();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [barraCompacta, setBarraCompacta] = useState(false);
   const [autoPrecios, setAutoPrecios] = useState(false);
   const [ultimaTasaAplicada, setUltimaTasaAplicada] = useState(null);
   const [baseLista, setBaseLista] = useState(false);
@@ -58,6 +59,33 @@ function ContenidoPanel({ children }) {
   useEffect(() => {
     if (sesion === null) router.replace("/login");
   }, [sesion, router]);
+
+  useEffect(() => {
+    if (!baseLista) return undefined;
+    let vivo = true;
+    void (async () => {
+      try {
+        const ajustes = await obtenerAjustes();
+        if (vivo) {
+          setBarraCompacta(ajustes?.[CLAVES_AJUSTES.BARRA_COMPACTA] === true);
+        }
+      } catch {
+        // Sin base local se mantiene la barra completa.
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [baseLista]);
+
+  async function alternarBarraCompacta(compacta) {
+    setBarraCompacta(compacta);
+    try {
+      await guardarAjuste(CLAVES_AJUSTES.BARRA_COMPACTA, compacta);
+    } catch {
+      // Si no se puede persistir, el cambio visual se mantiene en esta sesión.
+    }
+  }
 
   useEffect(() => {
     if (!sesion || !listo) return undefined;
@@ -303,12 +331,19 @@ function ContenidoPanel({ children }) {
     };
 
   return (
-    <div className="min-h-screen lg:pl-64">
+    <div
+      className={[
+        "min-h-screen transition-[padding] duration-200",
+        barraCompacta ? "lg:pl-20" : "lg:pl-64",
+      ].join(" ")}
+    >
       <ProveedorDiagnostico />
       <BarraLateral
         abierto={menuAbierto}
         onCerrar={() => setMenuAbierto(false)}
         perfil={perfilSeguro}
+        compacta={barraCompacta}
+        onAlternarCompacta={() => alternarBarraCompacta(!barraCompacta)}
       />
       <div className="flex min-h-screen flex-col">
         <BarraSuperior onAbrirMenu={() => setMenuAbierto(true)} perfil={perfilSeguro} />
