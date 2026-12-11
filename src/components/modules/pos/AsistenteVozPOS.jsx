@@ -12,7 +12,6 @@ import {
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
 import Alerta from "@/components/ui/Alerta";
-import Etiqueta from "@/components/ui/Etiqueta";
 import { formatearNumero, formatearUsd, formatearVes } from "@/lib/utilidades/formato";
 import { precioUnitarioVariante } from "@/lib/utilidades/precios";
 import {
@@ -75,6 +74,7 @@ export default function AsistenteVozPOS({
   const [estado, setEstado] = useState(ESTADOS.INACTIVO);
   const [mensaje, setMensaje] = useState(SALUDO);
   const [transcripcion, setTranscripcion] = useState("");
+  const [transcripcionParcial, setTranscripcionParcial] = useState("");
   const [error, setError] = useState("");
   const [pendiente, setPendiente] = useState(null);
   const [solicitud, setSolicitud] = useState(null);
@@ -212,10 +212,15 @@ export default function AsistenteVozPOS({
     detenerVoz();
     setError("");
     setTranscripcion("");
+    setTranscripcionParcial("");
     setEstado(ESTADOS.ESCUCHANDO);
     instanciaRef.current = iniciarReconocimientoVoz({
       onResultado: (texto) => {
+        setTranscripcionParcial("");
         void manejarResultado(texto);
+      },
+      onTranscripcionParcial: (parcial) => {
+        setTranscripcionParcial(parcial);
       },
       onError: (codigo) => manejarError(codigo),
       onEstado: (nuevo) => {
@@ -567,41 +572,57 @@ export default function AsistenteVozPOS({
         ancho="md"
         bloqueado={procesando}
       >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <Etiqueta
-              variante={escuchando ? "info" : error ? "peligro" : "exito"}
-            >
-              <span
+        <div className="space-y-6 py-2">
+          {/* Círculo Gigante de Micrófono con Animaciones y Estados */}
+          <div className="flex flex-col items-center justify-center py-4">
+            <div className="relative flex items-center justify-center">
+              {/* Anillos de pulso de fondo según estado */}
+              {escuchando ? (
+                <div className="absolute -inset-4 rounded-full bg-emerald-400/30 blur-xl animate-ping" />
+              ) : procesando ? (
+                <div className="absolute -inset-4 rounded-full bg-violet-400/30 blur-xl animate-pulse" />
+              ) : null}
+
+              <div
                 className={[
-                  "h-2 w-2 rounded-full",
+                  "relative flex h-28 w-28 sm:h-36 sm:w-36 items-center justify-center rounded-full shadow-2xl transition-all duration-300",
                   escuchando
-                    ? "animate-pulse bg-[var(--info)]"
-                    : error
-                      ? "bg-[var(--peligro)]"
-                      : "bg-[var(--primario)]",
+                    ? "bg-emerald-500 text-white shadow-emerald-500/50 ring-8 ring-emerald-500/20 animate-pulse"
+                    : procesando
+                      ? "bg-violet-600 text-white shadow-violet-500/50 ring-8 ring-violet-500/20 animate-pulse"
+                      : error
+                        ? "bg-[var(--peligro)] text-white shadow-red-500/50 ring-8 ring-red-500/20"
+                        : "bg-[var(--primario)] text-white shadow-[var(--primario)]/40 ring-8 ring-[var(--primario)]/20",
                 ].join(" ")}
-              />
+              >
+                <Mic className="h-12 w-12 sm:h-16 sm:w-16 animate-pulse" />
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs font-bold uppercase tracking-wider text-[var(--texto-suave)]">
               {escuchando
-                ? "Escuchando…"
+                ? "🟢 Escuchando (habla ahora)…"
                 : procesando
-                  ? "Procesando…"
+                  ? "🟣 Analizando comando…"
                   : error
-                    ? "Necesito atención"
-                    : "Listo para escuchar"}
-            </Etiqueta>
-            <span className="text-[10px] uppercase tracking-wide text-[var(--texto-tenue)]">
-              Datos locales
-            </span>
+                    ? "🔴 Requiere atención"
+                    : "🔵 Listo para escuchar"}
+            </p>
           </div>
 
-          <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-4">
-            <p className="text-2xl font-bold leading-snug text-[var(--texto)] sm:text-3xl">
-              {escuchando ? "Te escucho…" : mensaje}
+          {/* Transcripción en tiempo real y mensaje de la app */}
+          <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-5 text-center shadow-inner">
+            <p className="text-xl font-bold leading-relaxed text-[var(--texto)] sm:text-2xl">
+              {escuchando ? (transcripcionParcial || "Te escucho, dime qué necesitas…") : mensaje}
             </p>
-            {transcripcion ? (
-              <p className="mt-3 text-sm text-[var(--texto-suave)]">
-                Tú dijiste: “{transcripcion}”
+            {transcripcion && !escuchando ? (
+              <p className="mt-3 text-xs font-medium text-[var(--texto-suave)]">
+                Tú dijiste: <span className="italic">“{transcripcion}”</span>
+              </p>
+            ) : null}
+            {transcripcionParcial && escuchando ? (
+              <p className="mt-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 animate-pulse">
+                Escuchando en vivo: “{transcripcionParcial}”
               </p>
             ) : null}
           </div>

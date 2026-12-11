@@ -1,3 +1,5 @@
+import { reproducirPitidoInicio } from "@/lib/voz/audioBeep";
+
 const ESTADO_ESCUCHANDO = "escuchando";
 const ESTADO_INACTIVO = "inactivo";
 
@@ -10,36 +12,82 @@ export function reconocimientoVozDisponible() {
   return Boolean(constructorReconocimiento());
 }
 
-export function crearInstanciaReconocimientoVoz({ onResultado, onError, onEstado }) {
+export function crearInstanciaReconocimientoVoz({ onResultado, onTranscripcionParcial, onError, onEstado }) {
   const Reconocimiento = constructorReconocimiento();
+  if (!Reconocimiento) return null;
   const instancia = new Reconocimiento();
   instancia.lang = "es-VE";
   instancia.continuous = false;
-  instancia.interimResults = false;
+  instancia.interimResults = true;
   instancia.maxAlternatives = 1;
-  instancia.onstart = () => onEstado?.(ESTADO_ESCUCHANDO);
+
+  let temporizadorLimite = null;
+
+  instancia.onstart = () => {
+    reproducirPitidoInicio();
+    onEstado?.(ESTADO_ESCUCHANDO);
+    
+    // Límite máximo de tiempo de habla (15 segundos)
+    temporizadorLimite = setTimeout(() => {
+      try {
+        instancia.stop();
+      } catch {
+        // Ignorar si ya se detuvo
+      }
+    }, 15000);
+  };
+
   instancia.onresult = (evento) => {
+    let parcial = "";
     let final = "";
     for (let indice = evento.resultIndex; indice < evento.results.length; indice += 1) {
       const resultado = evento.results[indice];
       const texto = resultado?.[0]?.transcript || "";
-      if (resultado.isFinal) final += texto;
+      if (resultado.isFinal) {
+        final += texto;
+      } else {
+        parcial += texto;
+      }
     }
+
+    const textoParcial = (parcial || final).trim();
+    if (textoParcial) {
+      onTranscripcionParcial?.(textoParcial);
+    }
+
     const textoFinal = final.trim();
-    if (textoFinal) onResultado?.(textoFinal);
+    if (textoFinal) {
+      if (temporizadorLimite) clearTimeout(temporizadorLimite);
+      onResultado?.(textoFinal);
+    }
   };
-  instancia.onerror = (evento) => onError?.(evento?.error || "error");
-  instancia.onend = () => onEstado?.(ESTADO_INACTIVO);
+
+  instancia.onerror = (evento) => {
+    if (temporizadorLimite) clearTimeout(temporizadorLimite);
+    onError?.(evento?.error || "error");
+  };
+
+  instancia.onend = () => {
+    if (temporizadorLimite) clearTimeout(temporizadorLimite);
+    onEstado?.(ESTADO_INACTIVO);
+  };
+
   return instancia;
 }
 
-export function iniciarReconocimientoVoz({ onResultado, onError, onEstado }) {
+export function iniciarReconocimientoVoz({ onResultado, onTranscripcionParcial, onError, onEstado }) {
   if (!reconocimientoVozDisponible()) {
     onError?.("unsupported");
     return null;
   }
-  const instancia = crearInstanciaReconocimientoVoz({ onResultado, onError, onEstado });
-  instancia.start();
+  const instancia = crearInstanciaReconocimientoVoz({ onResultado, onTranscripcionParcial, onError, onEstado });
+  if (!instancia) return null;
+  try {
+    instancia.start();
+  } catch (error) {
+    onError?.(error?.message || "error_inicio");
+    return null;
+  }
   return instancia;
 }
 
@@ -47,7 +95,7 @@ export function detenerReconocimientoVoz(instancia) {
   if (!instancia) return;
   try {
     instancia.stop();
-  } catch (error) {
-    return;
+  } catch {
+    // Ignorar errores al detener
   }
 }
