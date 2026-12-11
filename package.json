@@ -1,6 +1,6 @@
 {
   "name": "inventaven-user",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,6 +11,7 @@
     "version:auto": "node scripts/incrementar-version.mjs"
   },
   "dependencies": {
+    "@diffusionstudio/vits-web": "^1.0.3",
     "@serwist/next": "^9.5.13",
     "@supabase/supabase-js": "^2.118.0",
     "dexie": "^4.4.7",

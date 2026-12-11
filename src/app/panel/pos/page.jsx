@@ -353,6 +353,11 @@ export default function PaginaPOS() {
     const quantity = Number(solicitud?.quantity) || 1;
     const variante = solicitud?.variante || null;
     const total = Number(solicitud?.total) || 0;
+    const tipoPago = solicitud?.tipoPago || "efectivo";
+    const montoRecibidoVes =
+      Number(solicitud?.montoRecibidoVes) > 0
+        ? Number(solicitud.montoRecibidoVes)
+        : total;
     if (!product) return { ok: false, error: "No se indicó el producto." };
     try {
       const venta = await registrarVenta({
@@ -363,16 +368,21 @@ export default function PaginaPOS() {
             cantidad: quantity,
           },
         ],
-        tipoPago: "efectivo",
+        tipoPago,
         tasaUsd: Number(tasa) || 0,
-        montoRecibidoVes: total,
+        montoRecibidoVes,
         ivaActivo,
         porcentajeIva: PORCENTAJE_IVA,
       });
       toast.success(`Venta ${venta.numeroFactura} registrada.`);
       setCobrando(false);
       setFactura(venta);
-      return { ok: true, numeroFactura: venta.numeroFactura };
+      return {
+        ok: true,
+        numeroFactura: venta.numeroFactura,
+        totalCobradoVes: venta.totalCobradoVes,
+        vueltoVes: venta.vueltoVes,
+      };
     } catch (error) {
       const mensaje = error?.message || "No se pudo registrar la venta.";
       toast.error(mensaje);

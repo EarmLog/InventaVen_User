@@ -6,11 +6,18 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { db } from "@/lib/db/baseDatos";
 import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
-import { hablarTextoVoz } from "@/lib/voz/sintesisVoz";
+import { detenerVoz, hablarTextoVoz } from "@/lib/voz/sintesisVoz";
+import {
+  VOZ_OFFLINE_POR_DEFECTO,
+  descargarVoz,
+  ttsOfflineSoportado,
+  vozDescargada,
+} from "@/lib/voz/ttsOffline";
 
 const OPCIONES_POR_DEFECTO = {
   activa: false,
@@ -18,6 +25,9 @@ const OPCIONES_POR_DEFECTO = {
   narrarPantalla: false,
   velocidad: 1,
   volumen: 1,
+  vozCliente: true,
+  vozOffline: true,
+  vozOfflineId: VOZ_OFFLINE_POR_DEFECTO,
 };
 
 const CLAVES_VOZ = [
@@ -26,13 +36,27 @@ const CLAVES_VOZ = [
   CLAVES_AJUSTES.VOZ_NARRAR_PANTALLA,
   CLAVES_AJUSTES.VOZ_VELOCIDAD,
   CLAVES_AJUSTES.VOZ_VOLUMEN,
+  CLAVES_AJUSTES.VOZ_CLIENTE,
+  CLAVES_AJUSTES.VOZ_OFFLINE,
+  CLAVES_AJUSTES.VOZ_OFFLINE_ID,
 ];
+
+const ESTADO_DESCARGA_INICIAL = {
+  estado: "inactivo",
+  progreso: 0,
+  vozId: VOZ_OFFLINE_POR_DEFECTO,
+};
 
 const VozContexto = createContext({
   config: OPCIONES_POR_DEFECTO,
   hablar: async (texto, opciones = {}) => Boolean(texto),
+  hablarCliente: async (texto, opciones = {}) => Boolean(texto),
   probarVoz: async (texto) => Boolean(texto),
   leerPantalla: async () => false,
+  silenciado: false,
+  alternarSilencio: () => {},
+  prepararVozOffline: async () => false,
+  estadoDescarga: ESTADO_DESCARGA_INICIAL,
 });
 
 function valorAjuste(fila, defecto) {
@@ -45,6 +69,9 @@ function valorAjuste(fila, defecto) {
 export function ProveedorVoz({ children }) {
   const [config, setConfig] = useState(OPCIONES_POR_DEFECTO);
   const [listo, setListo] = useState(false);
+  const [silenciado, setSilenciado] = useState(false);
+  const [estadoDescarga, setEstadoDescarga] = useState(ESTADO_DESCARGA_INICIAL);
+  const descargaEnCursoRef = useRef(false);
 
   const leerConfig = useCallback(async () => {
     try {
@@ -58,6 +85,11 @@ export function ProveedorVoz({ children }) {
         narrarPantalla: valorAjuste(valores[2], false) === true,
         velocidad: Number(valorAjuste(valores[3], 1)) || 1,
         volumen: Number(valorAjuste(valores[4], 1)) || 1,
+        vozCliente: valorAjuste(valores[5], true) !== false,
+        vozOffline: valorAjuste(valores[6], true) !== false,
+        vozOfflineId:
+          String(valorAjuste(valores[7], VOZ_OFFLINE_POR_DEFECTO) || "") ||
+          VOZ_OFFLINE_POR_DEFECTO,
       };
       setConfig(nueva);
       setListo(true);
@@ -82,11 +114,72 @@ export function ProveedorVoz({ children }) {
       const resultado = await hablarTextoVoz(texto, {
         rate: Number(config.velocidad) || 1,
         volume: Number(config.volumen) || 1,
+        offline: config.vozOffline !== false,
+        voiceId: config.vozOfflineId,
         ...opciones,
       });
       return resultado;
     },
     [config]
+  );
+
+  const hablarCliente = useCallback(
+    async (texto, opciones = {}) => {
+      if (silenciado) return false;
+      if (config.vozCliente === false) return false;
+      const limpio = String(texto || "").trim();
+      if (!limpio) return false;
+      return hablar(limpio, { forzar: true, ...opciones });
+    },
+    [hablar, silenciado, config.vozCliente]
+  );
+
+  const alternarSilencio = useCallback(() => {
+    setSilenciado((previo) => {
+      const nuevo = !previo;
+      if (nuevo) detenerVoz();
+      return nuevo;
+    });
+  }, []);
+
+  const prepararVozOffline = useCallback(
+    async (vozId) => {
+      const objetivo =
+        vozId || config.vozOfflineId || VOZ_OFFLINE_POR_DEFECTO;
+      if (!ttsOfflineSoportado()) return false;
+      if (descargaEnCursoRef.current) return false;
+      try {
+        const ya = await vozDescargada(objetivo);
+        if (ya) {
+          setEstadoDescarga({ estado: "lista", progreso: 1, vozId: objetivo });
+          return true;
+        }
+        descargaEnCursoRef.current = true;
+        setEstadoDescarga({ estado: "descargando", progreso: 0, vozId: objetivo });
+        const ok = await descargarVoz(objetivo, (info) => {
+          const total = Number(info?.total) || 0;
+          const cargado = Number(info?.loaded) || 0;
+          const progreso = total > 0 ? Math.min(1, cargado / total) : 0;
+          setEstadoDescarga({
+            estado: "descargando",
+            progreso,
+            vozId: objetivo,
+          });
+        });
+        setEstadoDescarga({
+          estado: ok ? "lista" : "error",
+          progreso: ok ? 1 : 0,
+          vozId: objetivo,
+        });
+        return ok;
+      } catch {
+        setEstadoDescarga({ estado: "error", progreso: 0, vozId: objetivo });
+        return false;
+      } finally {
+        descargaEnCursoRef.current = false;
+      }
+    },
+    [config.vozOfflineId]
   );
 
   const probarVoz = useCallback(async (texto = "Hola, InventaVen. La voz está activa.") => {
@@ -110,8 +203,32 @@ export function ProveedorVoz({ children }) {
   }, [hablar]);
 
   const value = useMemo(
-    () => ({ config, leerConfig, hablar, probarVoz, leerPantalla, pronto: listo }),
-    [config, leerConfig, hablar, probarVoz, leerPantalla, listo]
+    () => ({
+      config,
+      leerConfig,
+      hablar,
+      hablarCliente,
+      probarVoz,
+      leerPantalla,
+      pronto: listo,
+      silenciado,
+      alternarSilencio,
+      prepararVozOffline,
+      estadoDescarga,
+    }),
+    [
+      config,
+      leerConfig,
+      hablar,
+      hablarCliente,
+      probarVoz,
+      leerPantalla,
+      listo,
+      silenciado,
+      alternarSilencio,
+      prepararVozOffline,
+      estadoDescarga,
+    ]
   );
 
   return <VozContexto.Provider value={value}>{children}</VozContexto.Provider>;

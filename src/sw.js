@@ -22,6 +22,36 @@ const serwist = new Serwist({
     },
     {
       matcher: ({ url }) =>
+        url.hostname === "huggingface.co" &&
+        url.pathname.includes("/diffusionstudio/piper-voices/"),
+      handler: new CacheFirst({
+        cacheName: "voz-piper-modelos",
+        plugins: [
+          new ExpirationPlugin({
+            maxEntries: 8,
+            maxAgeSeconds: 365 * 24 * 60 * 60,
+            purgeOnQuotaError: true,
+          }),
+        ],
+      }),
+    },
+    {
+      matcher: ({ url }) =>
+        url.hostname === "cdnjs.cloudflare.com" ||
+        url.hostname === "cdn.jsdelivr.net",
+      handler: new CacheFirst({
+        cacheName: "voz-piper-runtime",
+        plugins: [
+          new ExpirationPlugin({
+            maxEntries: 20,
+            maxAgeSeconds: 365 * 24 * 60 * 60,
+            purgeOnQuotaError: true,
+          }),
+        ],
+      }),
+    },
+    {
+      matcher: ({ url }) =>
         url.pathname.startsWith("/api/") ||
         url.hostname.endsWith(".supabase.co"),
       handler: new NetworkOnly(),

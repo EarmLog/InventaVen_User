@@ -5,6 +5,13 @@ import { db } from "@/lib/db/baseDatos";
 import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import { aplicarModoAccesible, modoAccesibleActivo } from "@/lib/utilidades/accesibilidad";
 import { useVoz } from "@/context/VozContext";
+import {
+  VOCES_OFFLINE,
+  VOZ_OFFLINE_POR_DEFECTO,
+  borrarVoz,
+  ttsOfflineSoportado,
+  vozDescargada,
+} from "@/lib/voz/ttsOffline";
 import SeccionConfiguracion from "@/components/modules/configuracion/SeccionConfiguracion";
 import Boton from "@/components/ui/Boton";
 import BotonAyuda from "@/components/ui/BotonAyuda";
@@ -25,8 +32,11 @@ const VOLUMENES = [
 ];
 
 export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
-  const { config, hablar, leerPantalla } = useVoz();
+  const { config, hablar, leerPantalla, prepararVozOffline, estadoDescarga } =
+    useVoz();
   const [letrasGrandes, setLetrasGrandes] = useState(false);
+  const [vozLista, setVozLista] = useState(false);
+  const vozOfflineId = config.vozOfflineId || VOZ_OFFLINE_POR_DEFECTO;
 
   useEffect(() => {
     let vivo = true;
@@ -42,6 +52,21 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
       vivo = false;
     };
   }, []);
+
+  useEffect(() => {
+    let vivo = true;
+    void (async () => {
+      try {
+        const lista = await vozDescargada(vozOfflineId);
+        if (vivo) setVozLista(lista);
+      } catch {
+        if (vivo) setVozLista(false);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [vozOfflineId, estadoDescarga.estado]);
 
   async function guardarValor(clave, valor) {
     try {
@@ -74,6 +99,20 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
     await hablar("Hola, InventaVen. La voz de accesibilidad está activa.", {
       forzar: true,
     });
+  }
+
+  async function descargarVozSeleccionada() {
+    const ok = await prepararVozOffline?.(vozOfflineId);
+    if (ok) setVozLista(true);
+  }
+
+  async function eliminarVozSeleccionada() {
+    try {
+      await borrarVoz(vozOfflineId);
+      setVozLista(false);
+    } catch {
+      // La voz no se pudo eliminar; se mantiene el estado visual.
+    }
   }
 
   async function escucharPantalla() {
@@ -129,6 +168,89 @@ export default function ConfiguracionAccesibilidad({ abierto, onAlternar }) {
             />
           </>
         ) : null}
+
+        <div className="space-y-3 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+          <div>
+            <p className="text-sm font-semibold">Voz del cliente (POS)</p>
+            <p className="text-[11px] text-[var(--texto-suave)]">
+              El asistente del punto de venta responde en voz alta sin depender
+              de la voz general de la aplicación.
+            </p>
+          </div>
+          <Interruptor
+            activo={config.vozCliente !== false}
+            onCambio={() =>
+              void guardarValor(
+                CLAVES_AJUSTES.VOZ_CLIENTE,
+                config.vozCliente === false
+              )
+            }
+            etiqueta="Asistente del POS en voz alta"
+            descripcion="Responde siempre en voz alta al cobrar por voz."
+          />
+          <Interruptor
+            activo={config.vozOffline !== false}
+            onCambio={() =>
+              void guardarValor(
+                CLAVES_AJUSTES.VOZ_OFFLINE,
+                config.vozOffline === false
+              )
+            }
+            etiqueta="Usar voz neuronal sin internet"
+            descripcion="Reproduce una voz más natural descargada en el equipo; si no está disponible usa la del navegador."
+          />
+
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Voz neuronal
+            </p>
+            <Selector
+              className="mt-2"
+              value={vozOfflineId}
+              onChange={(evento) =>
+                void guardarValor(
+                  CLAVES_AJUSTES.VOZ_OFFLINE_ID,
+                  evento.target.value
+                )
+              }
+            >
+              {VOCES_OFFLINE.map((voz) => (
+                <option key={voz.id} value={voz.id}>
+                  {voz.etiqueta}
+                  {voz.recomendada ? " (recomendada)" : ""}
+                </option>
+              ))}
+            </Selector>
+            <p className="mt-2 text-[11px] text-[var(--texto-suave)]">
+              {ttsOfflineSoportado()
+                ? vozLista
+                  ? "Descargada y lista para usar sin internet."
+                  : "No descargada. Descárgala una vez para usarla sin internet."
+                : "Este navegador no permite guardar la voz offline."}
+              {estadoDescarga.estado === "descargando"
+                ? ` Descargando: ${Math.round(
+                    (Number(estadoDescarga.progreso) || 0) * 100
+                  )}%.`
+                : ""}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Boton
+                onClick={() => void descargarVozSeleccionada()}
+                cargando={estadoDescarga.estado === "descargando"}
+                disabled={!ttsOfflineSoportado()}
+              >
+                Descargar voz
+              </Boton>
+              <Boton
+                variante="secundario"
+                onClick={() => void eliminarVozSeleccionada()}
+                disabled={!vozLista || estadoDescarga.estado === "descargando"}
+              >
+                Borrar voz
+              </Boton>
+            </div>
+          </div>
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">

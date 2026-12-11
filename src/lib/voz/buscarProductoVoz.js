@@ -1,56 +1,90 @@
 import { normalizarTextoVoz, sinPlurin } from "./comandosVenta";
+import { claveFonetica, similitudTexto } from "./foneticaVoz";
+
+const UMBRAL_CANDIDATO = 48;
+const UMBRAL_CONFIANZA = 66;
 
 function tokensDe(valor) {
   return normalizarTextoVoz(valor).split(" ").filter(Boolean);
 }
 
+function nombreCompleto({ producto, variante }) {
+  const base = String(producto?.nombre || "").trim();
+  const sufijo = String(variante?.nombre || "").trim();
+  if (!sufijo) return base;
+  if (base.toLowerCase().includes(sufijo.toLowerCase())) return base;
+  return `${base} ${sufijo}`.trim();
+}
+
+function mejorCoincidenciaToken(token, tokensNombre) {
+  const foneticaToken = claveFonetica(token);
+  let mejor = 0;
+  for (const tokenNombre of tokensNombre) {
+    const similitud = similitudTexto(token, tokenNombre);
+    const foneticaIgual =
+      foneticaToken && foneticaToken === claveFonetica(tokenNombre) ? 1 : 0;
+    const contiene =
+      tokenNombre.includes(token) || token.includes(tokenNombre) ? 0.9 : 0;
+    const valor = Math.max(similitud, foneticaIgual, contiene);
+    if (valor > mejor) mejor = valor;
+  }
+  return mejor;
+}
+
 function puntuar({ producto, variante }, consulta) {
-  const nombre = normalizarTextoVoz(variante?.nombre || producto?.nombre);
-  const sku = normalizarTextoVoz(variante?.sku || producto?.sku || producto?.codigoBarra || "");
-  const categoria = normalizarTextoVoz(producto?.categoria || "");
+  const nombre = normalizarTextoVoz(nombreCompleto({ producto, variante }));
   const consultaNormalizada = normalizarTextoVoz(consulta);
   const tokensConsulta = tokensDe(consulta);
   const tokensNombre = tokensDe(nombre);
-  let puntuacion = 0;
+  if (!tokensConsulta.length || !tokensNombre.length) return 0;
+
+  let sumaCoincidencias = 0;
+  let coincidenciasFuertes = 0;
+  for (const token of tokensConsulta) {
+    const mejor = mejorCoincidenciaToken(token, tokensNombre);
+    sumaCoincidencias += mejor;
+    if (mejor >= 0.8) coincidenciasFuertes += 1;
+  }
+  const promedio = sumaCoincidencias / tokensConsulta.length;
+
+  let puntuacion = promedio * 70;
+  puntuacion += Math.min(20, coincidenciasFuertes * 10);
 
   if (nombre === consultaNormalizada) {
-    puntuacion += 100;
+    puntuacion += 40;
   } else if (sinPlurin(nombre) === sinPlurin(consultaNormalizada)) {
-    puntuacion += 90;
+    puntuacion += 30;
   }
 
-  if (sku && (consultaNormalizada === sku || consultaNormalizada.includes(sku) || sku.includes(consultaNormalizada))) {
-    puntuacion += 80;
+  const claveNombre = claveFonetica(nombre);
+  const claveConsulta = claveFonetica(consultaNormalizada);
+  if (claveNombre && claveNombre === claveConsulta) {
+    puntuacion += 25;
   }
 
+  const sku = normalizarTextoVoz(
+    variante?.sku || producto?.sku || producto?.codigoBarra || ""
+  );
+  if (
+    sku &&
+    (consultaNormalizada === sku ||
+      consultaNormalizada.includes(sku) ||
+      sku.includes(consultaNormalizada))
+  ) {
+    puntuacion += 60;
+  }
+
+  const categoria = normalizarTextoVoz(producto?.categoria || "");
   if (categoria && consultaNormalizada.includes(categoria)) {
-    puntuacion += 20;
+    puntuacion += 10;
   }
-
-  const tokensCoinciden = tokensConsulta.every(
-    (token) =>
-      tokensNombre.some(
-        (tokenNombre) =>
-          token === tokenNombre || token.includes(tokenNombre) || tokenNombre.includes(token)
-      )
-  );
-  if (tokensCoinciden) puntuacion += 60;
-
-  const tokenCoincide = (token, texto) => {
-    const primer = token;
-    const segundo = sinPlurin(texto);
-    return primer === segundo || texto.includes(primer) || primer.includes(segundo);
-  };
-  const tokensCoincidenParcialmente = tokensConsulta.every(
-    (token) => tokensNombre.some((tokenNombre) => tokenCoincide(token, tokenNombre))
-  );
-  if (tokensCoincidenParcialmente) puntuacion += 40;
 
   return puntuacion;
 }
 
 export function buscarCandidatosVoz({ texto, productos, limite = 6 }) {
   const consulta = String(texto || "");
+  if (!normalizarTextoVoz(consulta)) return [];
   const activos = (productos || []).filter((producto) => producto.activo !== false);
   const candidatos = [];
 
@@ -61,7 +95,9 @@ export function buscarCandidatosVoz({ texto, productos, limite = 6 }) {
     }
     for (const registro of registros) {
       const puntuacion = puntuar(registro, consulta);
-      if (puntuacion > 0) candidatos.push({ ...registro, puntuacion });
+      if (puntuacion >= UMBRAL_CANDIDATO) {
+        candidatos.push({ ...registro, puntuacion });
+      }
     }
   }
 
@@ -70,8 +106,9 @@ export function buscarCandidatosVoz({ texto, productos, limite = 6 }) {
   const vistos = new Set();
   const unicos = [];
   for (const candidato of candidatos) {
-    if (vistos.has(candidato.producto.id)) continue;
-    vistos.add(candidato.producto.id);
+    const clave = `${candidato.producto.id}::${candidato.variante?.id || "base"}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
     unicos.push(candidato);
     if (unicos.length >= limite) break;
   }
@@ -79,7 +116,7 @@ export function buscarCandidatosVoz({ texto, productos, limite = 6 }) {
 }
 
 export function buscarProductoVoz({ texto, productos }) {
-  const candidatos = buscarCandidatosVoz({ texto, productos, limite: 3 });
+  const candidatos = buscarCandidatosVoz({ texto, productos, limite: 4 });
   const mejor = candidatos[0] || null;
 
   if (!mejor) {
@@ -91,15 +128,15 @@ export function buscarProductoVoz({ texto, productos }) {
     };
   }
 
-  const error =
-    mejor.producto?.variantes?.length && !mejor.variante
-      ? "Producto ambiguo: selecciona la variante."
-      : null;
+  const segundo = candidatos[1] || null;
+  const confianzaSuficiente =
+    mejor.puntuacion >= UMBRAL_CONFIANZA &&
+    (!segundo || mejor.puntuacion - segundo.puntuacion >= 6);
 
   return {
     producto: mejor.producto,
     variante: mejor.variante,
-    error,
+    error: confianzaSuficiente ? null : "ambiguo",
     candidatos,
   };
 }

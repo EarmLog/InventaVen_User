@@ -173,3 +173,145 @@ export function extraerTextoDeProducto(valor) {
     });
   return salida.join(" ").trim();
 }
+
+export function detectarMetodoPago(valor) {
+  const texto = normalizar(valor);
+  if (!texto) return null;
+  if (/\b(biopago|bio pago|huella|biometrico|dactilar)\b/.test(texto)) {
+    return "biopago";
+  }
+  if (
+    /\b(pago movil|pagomovil|pago por movil|transferencia|transferir|transfer)\b/.test(
+      texto
+    )
+  ) {
+    return "pagomovil";
+  }
+  if (
+    /\b(punto|punto de venta|tarjeta|debito|credito|pos|terminal|pasarela)\b/.test(
+      texto
+    )
+  ) {
+    return "tarjeta";
+  }
+  if (/\b(efectivo|contado|billete|billetes|cash|divisa|bolivares)\b/.test(texto)) {
+    return "efectivo";
+  }
+  return null;
+}
+
+const UNIDADES_NUMERO = {
+  cero: 0,
+  un: 1,
+  uno: 1,
+  una: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+};
+
+const ESPECIALES_NUMERO = {
+  diez: 10,
+  once: 11,
+  doce: 12,
+  trece: 13,
+  catorce: 14,
+  quince: 15,
+  dieciseis: 16,
+  diecisiete: 17,
+  dieciocho: 18,
+  diecinueve: 19,
+  veinte: 20,
+  veintiuno: 21,
+  veintidos: 22,
+  veintitres: 23,
+  veinticuatro: 24,
+  veinticinco: 25,
+  veintiseis: 26,
+  veintisiete: 27,
+  veintiocho: 28,
+  veintinueve: 29,
+};
+
+const DECENAS_NUMERO = {
+  treinta: 30,
+  cuarenta: 40,
+  cincuenta: 50,
+  sesenta: 60,
+  setenta: 70,
+  ochenta: 80,
+  noventa: 90,
+};
+
+const CENTENAS_NUMERO = {
+  cien: 100,
+  ciento: 100,
+  doscientos: 200,
+  trescientos: 300,
+  cuatrocientos: 400,
+  quinientos: 500,
+  seiscientos: 600,
+  setecientos: 700,
+  ochocientos: 800,
+  novecientos: 900,
+};
+
+function valorPalabraNumero(palabra) {
+  if (palabra in UNIDADES_NUMERO) return UNIDADES_NUMERO[palabra];
+  if (palabra in ESPECIALES_NUMERO) return ESPECIALES_NUMERO[palabra];
+  if (palabra in DECENAS_NUMERO) return DECENAS_NUMERO[palabra];
+  if (palabra in CENTENAS_NUMERO) return CENTENAS_NUMERO[palabra];
+  return null;
+}
+
+export function extraerMonto(valor) {
+  const crudo = String(valor ?? "");
+  const coincidencias = crudo.match(/\d[\d.,]*/g);
+  if (coincidencias && coincidencias.length) {
+    const ultimo = coincidencias[coincidencias.length - 1].replace(/[.,]+$/, "");
+    let numero;
+    if (/^\d{1,3}(\.\d{3})+$/.test(ultimo)) {
+      numero = Number(ultimo.replace(/\./g, ""));
+    } else if (/^\d{1,3}(,\d{3})+$/.test(ultimo)) {
+      numero = Number(ultimo.replace(/,/g, ""));
+    } else {
+      numero = Number(ultimo.replace(/[.,]/g, ""));
+    }
+    if (Number.isFinite(numero) && numero > 0) return Math.round(numero);
+  }
+
+  const texto = normalizar(valor);
+  if (!texto) return null;
+  const palabras = texto.split(" ").filter(Boolean);
+  let total = 0;
+  let actual = 0;
+  let reconocido = false;
+  for (const palabra of palabras) {
+    if (palabra === "mil") {
+      actual = (actual || 1) * 1000;
+      total += actual;
+      actual = 0;
+      reconocido = true;
+      continue;
+    }
+    if (palabra === "millon" || palabra === "millones") {
+      actual = (actual || 1) * 1000000;
+      total += actual;
+      actual = 0;
+      reconocido = true;
+      continue;
+    }
+    const numeroPalabra = valorPalabraNumero(palabra);
+    if (numeroPalabra !== null) {
+      actual += numeroPalabra;
+      reconocido = true;
+    }
+  }
+  const resultado = total + actual;
+  return reconocido && resultado > 0 ? resultado : null;
+}

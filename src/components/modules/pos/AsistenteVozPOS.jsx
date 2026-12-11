@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Hand,
   HelpCircle,
   Mic,
   ReceiptText,
   Repeat2,
   Undo2,
   Volume2,
+  VolumeX,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
@@ -23,16 +25,24 @@ import { detenerVoz } from "@/lib/voz/sintesisVoz";
 import { useVoz } from "@/context/VozContext";
 import {
   detectarIntencionVoz,
+  detectarMetodoPago,
   extraerCantidadDeComando,
   extraerIndiceOpcion,
+  extraerMonto,
   extraerTextoDeProducto,
   normalizarTextoVoz,
 } from "@/lib/voz/comandosVenta";
 import { buscarCandidatosVoz } from "@/lib/voz/buscarProductoVoz";
 import { calcularResumenVenta } from "@/lib/voz/resumosVentas";
 import {
+  describirProducto,
+  etiquetaMetodoPago,
   textoConfirmacionPrecio,
   textoConfirmacionVenta,
+  textoPreguntaMetodoPago,
+  textoPreguntaMonto,
+  textoResultadoVenta,
+  textoResumenPago,
 } from "@/lib/voz/confirmaciones";
 
 const ESTADOS = {
@@ -45,6 +55,7 @@ const ESTADOS = {
 const INSTRUCCIONES = [
   { titulo: "Consultar precio", ejemplo: "“Precio Doritos”" },
   { titulo: "Cobrar un producto", ejemplo: "“Cobrar tres harinas PAN”" },
+  { titulo: "Forma de pago", ejemplo: "“Efectivo”, “Punto”, “Biopago” o “Pago móvil”" },
   { titulo: "Confirmar la venta", ejemplo: "“Sí” o “Confirmo”" },
   { titulo: "Elegir una opción", ejemplo: "“La dos” o di el nombre" },
   { titulo: "Repetir", ejemplo: "“Repite”" },
@@ -69,7 +80,7 @@ export default function AsistenteVozPOS({
   porcentajeIva,
   onConfirmSale,
 }) {
-  const { hablar: hablarConVoz } = useVoz();
+  const { hablarCliente, silenciado, alternarSilencio, prepararVozOffline } = useVoz();
   const [abierto, setAbierto] = useState(false);
   const [estado, setEstado] = useState(ESTADOS.INACTIVO);
   const [mensaje, setMensaje] = useState(SALUDO);
@@ -81,6 +92,9 @@ export default function AsistenteVozPOS({
   const [resumen, setResumen] = useState(null);
   const [consultaPrecio, setConsultaPrecio] = useState(null);
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(false);
+  const [pasoPago, setPasoPago] = useState(null);
+  const [metodoPago, setMetodoPago] = useState(null);
+  const [manosLibres, setManosLibres] = useState(true);
 
   const instanciaRef = useRef(null);
   const ultimoMensajeRef = useRef(SALUDO);
@@ -88,11 +102,32 @@ export default function AsistenteVozPOS({
   const solicitudRef = useRef(null);
   const resumenRef = useRef(null);
   const consultaPrecioRef = useRef(null);
+  const pasoPagoRef = useRef(null);
+  const metodoPagoRef = useRef(null);
+  const montoRecibidoRef = useRef(null);
+  const resultadoRecibidoRef = useRef(false);
+  const abiertoRef = useRef(false);
+  const estadoRef = useRef(ESTADOS.INACTIVO);
+  const manosLibresRef = useRef(true);
+  const temporizadorAutoRef = useRef(null);
+
+  useEffect(() => {
+    abiertoRef.current = abierto;
+  }, [abierto]);
+
+  useEffect(() => {
+    estadoRef.current = estado;
+  }, [estado]);
+
+  useEffect(() => {
+    manosLibresRef.current = manosLibres;
+  }, [manosLibres]);
 
   useEffect(() => {
     return () => {
       detenerReconocimientoVoz(instanciaRef.current);
       detenerVoz();
+      if (temporizadorAutoRef.current) clearTimeout(temporizadorAutoRef.current);
     };
   }, []);
 
@@ -108,21 +143,54 @@ export default function AsistenteVozPOS({
     setResumen(nuevoResumen);
   }
 
+  function guardarPasoPago(valor) {
+    pasoPagoRef.current = valor;
+    setPasoPago(valor);
+  }
+
+  function guardarMetodoPago(valor) {
+    metodoPagoRef.current = valor;
+    setMetodoPago(valor);
+  }
+
+  function guardarMontoRecibido(valor) {
+    montoRecibidoRef.current = valor;
+  }
+
+  function programarAutoEscucha() {
+    if (!manosLibresRef.current || !abiertoRef.current) return;
+    if (temporizadorAutoRef.current) clearTimeout(temporizadorAutoRef.current);
+    temporizadorAutoRef.current = setTimeout(() => {
+      temporizadorAutoRef.current = null;
+      if (!manosLibresRef.current || !abiertoRef.current) return;
+      const estadoActual = estadoRef.current;
+      if (
+        estadoActual === ESTADOS.PROCESANDO ||
+        estadoActual === ESTADOS.ESCUCHANDO
+      ) {
+        return;
+      }
+      iniciarEscucha({ automatico: true });
+    }, 500);
+  }
+
   async function decir(texto, opciones = {}) {
     const limpio = String(texto || "").trim();
     if (!limpio) return;
     setMensaje(limpio);
     if (opciones.recordar !== false) ultimoMensajeRef.current = limpio;
-    if (opciones.hablar === false) return;
-    detenerReconocimientoVoz(instanciaRef.current);
-    instanciaRef.current = null;
-    await hablarConVoz(limpio, { forzar: true });
+    if (opciones.hablar !== false) {
+      detenerReconocimientoVoz(instanciaRef.current);
+      instanciaRef.current = null;
+      await hablarCliente(limpio, { forzar: true });
+    }
+    if (opciones.autoEscuchar !== false) programarAutoEscucha();
   }
 
   async function fallar(mensajeError) {
     setEstado(ESTADOS.ERROR);
     setError(mensajeError);
-    await decir(mensajeError);
+    await decir(mensajeError, { autoEscuchar: false });
   }
 
   function guardarConsultaPrecio(valor) {
@@ -134,6 +202,9 @@ export default function AsistenteVozPOS({
     guardarPendiente(null);
     guardarSolicitud(null, null);
     guardarConsultaPrecio(null);
+    guardarPasoPago(null);
+    guardarMetodoPago(null);
+    guardarMontoRecibido(null);
     setError("");
   }
 
@@ -158,29 +229,44 @@ export default function AsistenteVozPOS({
 
   function abrirAsistente() {
     setAbierto(true);
+    abiertoRef.current = true;
     setError("");
     setTranscripcion("");
     setEstado(ESTADOS.INACTIVO);
+    estadoRef.current = ESTADOS.INACTIVO;
     if (!ultimoMensajeRef.current) {
       setMensaje(SALUDO);
       ultimoMensajeRef.current = SALUDO;
     }
-    void hablarConVoz(ultimoMensajeRef.current || SALUDO, { forzar: true });
+    if (prepararVozOffline) void prepararVozOffline();
+    void decir(ultimoMensajeRef.current || SALUDO, { recordar: false });
   }
 
   function cerrarAsistente() {
     detenerReconocimientoVoz(instanciaRef.current);
     instanciaRef.current = null;
     detenerVoz();
+    if (temporizadorAutoRef.current) {
+      clearTimeout(temporizadorAutoRef.current);
+      temporizadorAutoRef.current = null;
+    }
     setAbierto(false);
+    abiertoRef.current = false;
     setEstado(ESTADOS.INACTIVO);
+    estadoRef.current = ESTADOS.INACTIVO;
     setTranscripcion("");
+    setTranscripcionParcial("");
     setError("");
   }
 
   function manejarError(codigo) {
     detenerReconocimientoVoz(instanciaRef.current);
     instanciaRef.current = null;
+    if (codigo === "no-speech" && manosLibresRef.current && abiertoRef.current) {
+      setEstado(ESTADOS.INACTIVO);
+      programarAutoEscucha();
+      return;
+    }
     const mensajeError =
       codigo === "not-allowed" || codigo === "service-not-allowed"
         ? "Necesito permiso para usar el micrófono. Actívalo en el navegador."
@@ -201,14 +287,20 @@ export default function AsistenteVozPOS({
       );
       return;
     }
-    if (estado === ESTADOS.ESCUCHANDO) {
+    const estadoActual = estadoRef.current;
+    if (estadoActual === ESTADOS.ESCUCHANDO) {
       detenerReconocimientoVoz(instanciaRef.current);
       instanciaRef.current = null;
       setEstado(ESTADOS.INACTIVO);
       return;
     }
-    if (estado === ESTADOS.PROCESANDO) return;
+    if (estadoActual === ESTADOS.PROCESANDO) return;
 
+    if (temporizadorAutoRef.current) {
+      clearTimeout(temporizadorAutoRef.current);
+      temporizadorAutoRef.current = null;
+    }
+    resultadoRecibidoRef.current = false;
     detenerVoz();
     setError("");
     setTranscripcion("");
@@ -216,6 +308,7 @@ export default function AsistenteVozPOS({
     setEstado(ESTADOS.ESCUCHANDO);
     instanciaRef.current = iniciarReconocimientoVoz({
       onResultado: (texto) => {
+        resultadoRecibidoRef.current = true;
         setTranscripcionParcial("");
         void manejarResultado(texto);
       },
@@ -224,7 +317,22 @@ export default function AsistenteVozPOS({
       },
       onError: (codigo) => manejarError(codigo),
       onEstado: (nuevo) => {
-        if (nuevo === ESTADOS.ESCUCHANDO) setEstado(ESTADOS.ESCUCHANDO);
+        if (nuevo === ESTADOS.ESCUCHANDO) {
+          setEstado(ESTADOS.ESCUCHANDO);
+          return;
+        }
+        if (nuevo === ESTADOS.INACTIVO) {
+          setEstado((previo) =>
+            previo === ESTADOS.ESCUCHANDO ? ESTADOS.INACTIVO : previo
+          );
+          if (
+            manosLibresRef.current &&
+            abiertoRef.current &&
+            !resultadoRecibidoRef.current
+          ) {
+            programarAutoEscucha();
+          }
+        }
       },
     });
   }
@@ -285,14 +393,16 @@ export default function AsistenteVozPOS({
       { producto, variante, cantidad: cantidadNumero },
       calculado
     );
+    guardarPasoPago("metodo");
+    guardarMetodoPago(null);
+    guardarMontoRecibido(null);
+    const totalTexto = formatearVes(calculado.totalVes);
     setEstado(ESTADOS.INACTIVO);
     await decir(
-      textoConfirmacionVenta({
+      `Vas a cobrar ${cantidadNumero} de ${describirProducto(
         producto,
-        variante,
-        cantidad: cantidadNumero,
-        totalTexto: formatearVes(calculado.totalVes),
-      })
+        variante
+      )} por ${totalTexto}. ${textoPreguntaMetodoPago()}`
     );
   }
 
@@ -424,13 +534,20 @@ export default function AsistenteVozPOS({
       return;
     }
 
+    const metodo = metodoPagoRef.current || "efectivo";
+    const total = Number(resumenActual.totalVes) || 0;
+    const montoRecibido =
+      metodo === "efectivo" ? Number(montoRecibidoRef.current) || total : total;
+
     setEstado(ESTADOS.PROCESANDO);
     const resultado = await Promise.resolve(
       onConfirmSale?.({
         product: solicitudActual.producto,
         quantity: solicitudActual.cantidad,
-        total: resumenActual.totalVes,
+        total,
         variante: solicitudActual.variante,
+        tipoPago: metodo,
+        montoRecibidoVes: montoRecibido,
       })
     );
 
@@ -439,14 +556,21 @@ export default function AsistenteVozPOS({
       return;
     }
 
+    const totalCobrado = Number(resultado?.totalCobradoVes ?? total) || total;
+    const cambio = Number(resultado?.vueltoVes || 0);
+
     guardarSolicitud(null, null);
+    guardarPasoPago(null);
+    guardarMetodoPago(null);
+    guardarMontoRecibido(null);
     setEstado(ESTADOS.INACTIVO);
     await decir(
-      `Listo. ${
-        resultado?.numeroFactura
-          ? `Factura ${resultado.numeroFactura} registrada`
-          : "Venta registrada"
-      } por ${formatearVes(resumenActual.totalVes)}.`
+      textoResultadoVenta({
+        numeroFactura: resultado?.numeroFactura,
+        metodo,
+        totalTexto: formatearVes(totalCobrado),
+        cambioTexto: cambio > 0 ? formatearVes(cambio) : "",
+      })
     );
   }
 
@@ -494,6 +618,67 @@ export default function AsistenteVozPOS({
       }
 
       const intencion = detectarIntencionVoz(texto);
+      const cambiaDeTema = ["precio", "venta", "cancelar", "ayuda"].includes(
+        intencion
+      );
+      const pasoActual = cambiaDeTema ? null : pasoPagoRef.current;
+      if (pasoActual === "metodo") {
+        const metodo = detectarMetodoPago(texto);
+        if (!metodo) {
+          setEstado(ESTADOS.INACTIVO);
+          await decir(`No entendí la forma de pago. ${textoPreguntaMetodoPago()}`);
+          return;
+        }
+        guardarMetodoPago(metodo);
+        if (metodo === "efectivo") {
+          guardarPasoPago("monto");
+          setEstado(ESTADOS.INACTIVO);
+          await decir(
+            textoPreguntaMonto(formatearVes(resumenRef.current?.totalVes || 0))
+          );
+          return;
+        }
+        guardarPasoPago(null);
+        setEstado(ESTADOS.INACTIVO);
+        await decir(
+          textoResumenPago({
+            metodo,
+            totalTexto: formatearVes(resumenRef.current?.totalVes || 0),
+          })
+        );
+        return;
+      }
+      if (pasoActual === "monto") {
+        const monto = extraerMonto(texto);
+        const total = Number(resumenRef.current?.totalVes) || 0;
+        if (!monto) {
+          setEstado(ESTADOS.INACTIVO);
+          await decir(textoPreguntaMonto(formatearVes(total)));
+          return;
+        }
+        if (monto < total) {
+          setEstado(ESTADOS.INACTIVO);
+          await decir(
+            `El monto es menor al total de ${formatearVes(
+              total
+            )}. Dime con cuánto paga el cliente.`
+          );
+          return;
+        }
+        guardarMontoRecibido(monto);
+        guardarPasoPago(null);
+        setEstado(ESTADOS.INACTIVO);
+        await decir(
+          textoResumenPago({
+            metodo: "efectivo",
+            totalTexto: formatearVes(total),
+            recibidoTexto: formatearVes(monto),
+            cambioTexto: formatearVes(monto - total),
+          })
+        );
+        return;
+      }
+
       if (intencion === "confirmar") {
         const consultaActual = consultaPrecioRef.current;
         if (consultaActual) {
@@ -522,12 +707,18 @@ export default function AsistenteVozPOS({
       if (intencion === "precio") {
         guardarConsultaPrecio(null);
         guardarSolicitud(null, null);
+        guardarPasoPago(null);
+        guardarMetodoPago(null);
+        guardarMontoRecibido(null);
         await procesarPrecio(texto);
         return;
       }
       if (intencion === "venta") {
         guardarConsultaPrecio(null);
         guardarSolicitud(null, null);
+        guardarPasoPago(null);
+        guardarMetodoPago(null);
+        guardarMontoRecibido(null);
         await procesarVenta(texto);
         return;
       }
@@ -548,6 +739,39 @@ export default function AsistenteVozPOS({
     if (!seleccion) return;
     guardarPendiente(null);
     void resolverOpcion(seleccion, pendienteActual);
+  }
+
+  function elegirMetodoPago(metodo) {
+    if (!solicitudRef.current || !resumenRef.current) return;
+    guardarMetodoPago(metodo);
+    const totalTexto = formatearVes(resumenRef.current?.totalVes || 0);
+    if (metodo === "efectivo") {
+      guardarPasoPago("monto");
+      setEstado(ESTADOS.INACTIVO);
+      void decir(textoPreguntaMonto(totalTexto));
+      return;
+    }
+    guardarPasoPago(null);
+    setEstado(ESTADOS.INACTIVO);
+    void decir(textoResumenPago({ metodo, totalTexto }));
+  }
+
+  function alternarManosLibres() {
+    const nuevo = !manosLibres;
+    setManosLibres(nuevo);
+    manosLibresRef.current = nuevo;
+    if (nuevo) {
+      void decir(
+        "Modo manos libres activado. Te escucharé automáticamente después de cada respuesta.",
+        { recordar: false }
+      );
+    } else {
+      if (temporizadorAutoRef.current) {
+        clearTimeout(temporizadorAutoRef.current);
+        temporizadorAutoRef.current = null;
+      }
+      void decir("Modo manos libres desactivado.", { recordar: false });
+    }
   }
 
   const escuchando = estado === ESTADOS.ESCUCHANDO;
@@ -633,6 +857,29 @@ export default function AsistenteVozPOS({
             </Alerta>
           ) : null}
 
+          <div className="grid grid-cols-2 gap-2">
+            <Boton
+              variante={manosLibres ? undefined : "secundario"}
+              onClick={alternarManosLibres}
+              disabled={procesando}
+            >
+              <Hand className="h-4 w-4" />
+              {manosLibres ? "Manos libres: ON" : "Manos libres"}
+            </Boton>
+            <Boton
+              variante="secundario"
+              onClick={() => void alternarSilencio?.()}
+              title={silenciado ? "Activar voz" : "Silenciar voz"}
+            >
+              {silenciado ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+              {silenciado ? "Voz apagada" : "Voz encendida"}
+            </Boton>
+          </div>
+
           {consultaPrecio ? (
             <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
@@ -702,6 +949,42 @@ export default function AsistenteVozPOS({
                   </p>
                 </div>
               </div>
+              {pasoPago === "metodo" ? (
+                <div className="mt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--primario-fuerte)]/80">
+                    Forma de pago
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {[
+                      { id: "efectivo", etiqueta: "Efectivo" },
+                      { id: "tarjeta", etiqueta: "Punto" },
+                      { id: "biopago", etiqueta: "Biopago" },
+                      { id: "pagomovil", etiqueta: "Pago Móvil" },
+                    ].map((opcion) => (
+                      <button
+                        key={opcion.id}
+                        type="button"
+                        onClick={() => elegirMetodoPago(opcion.id)}
+                        className={[
+                          "rounded-xl border px-3 py-2 text-sm font-bold transition",
+                          metodoPago === opcion.id
+                            ? "border-[var(--primario)] bg-[var(--primario)] text-white"
+                            : "border-[var(--primario)]/30 bg-white/60 text-[var(--primario-fuerte)] hover:bg-white",
+                        ].join(" ")}
+                      >
+                        {opcion.etiqueta}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {pasoPago === "monto" ? (
+                <p className="mt-3 text-sm font-semibold text-[var(--primario-fuerte)]">
+                  Di el monto con el que paga el cliente y calculo el cambio.
+                </p>
+              ) : null}
+
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Boton variante="secundario" onClick={deshacer}>
                   <Undo2 className="h-4 w-4" />
@@ -709,7 +992,7 @@ export default function AsistenteVozPOS({
                 </Boton>
                 <Boton onClick={confirmarVenta} cargando={procesando}>
                   <ReceiptText className="h-4 w-4" />
-                  Confirmar cobro
+                  Confirmar {metodoPago ? etiquetaMetodoPago(metodoPago) : "cobro"}
                 </Boton>
               </div>
             </div>
