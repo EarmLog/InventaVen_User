@@ -65,6 +65,34 @@ const PALABRAS_PEDIDO = [
   "me llevo",
 ];
 
+const PALABRAS_PAGO = [
+  "efectivo",
+  "contado",
+  "billete",
+  "billetes",
+  "cash",
+  "divisa",
+  "divisas",
+  "bolivar",
+  "bolivares",
+  "punto",
+  "tarjeta",
+  "debito",
+  "credito",
+  "pos",
+  "terminal",
+  "biopago",
+  "bio",
+  "huella",
+  "biometrico",
+  "pagomovil",
+  "pago",
+  "movil",
+  "transferencia",
+  "transferir",
+  "transfer",
+];
+
 const FILLER_PRODUCTO = [
   "de",
   "del",
@@ -81,6 +109,8 @@ const FILLER_PRODUCTO = [
   "mis",
   "para",
   "por",
+  "en",
+  "con",
   "favor",
   "dame",
   "damelo",
@@ -155,7 +185,11 @@ export function esConsultaPrecio(valor) {
 export function detectarIntencionVoz(valor) {
   const texto = normalizar(valor);
   if (!texto) return "desconocida";
-  if (/\b(no|cancelar|cancela|deshacer|deshace|olvidalo|espera)\b/.test(texto)) {
+  if (
+    /\b(no|cancelar|cancela|deshacer|deshace|olvidalo|espera|mal|negativo|equivocado)\b/.test(
+      texto
+    )
+  ) {
     return "cancelar";
   }
   if (/\b(repite|repetir|repetelo|otra vez|que dijiste)\b/.test(texto)) {
@@ -167,7 +201,11 @@ export function detectarIntencionVoz(valor) {
   if (esConsultaPrecio(texto)) return "precio";
   if (esIntencionPago(texto)) return "pago";
   if (esIntencionVentaCobro(texto)) return "venta";
-  if (/\b(si|confirmo|confirmar|dale|ok|okay|correcto|listo|exacto)\b/.test(texto)) {
+  if (
+    /\b(si|confirmo|confirmar|dale|ok|okay|correcto|listo|exacto|bien|claro|afirmativo|adelante|de una|de acuerdo)\b/.test(
+      texto
+    )
+  ) {
     return "confirmar";
   }
   if (esPedidoSinAccion(texto)) return "producto";
@@ -206,8 +244,16 @@ export function extraerIndiceOpcion(valor, total = 0) {
   return null;
 }
 
+
+function quitarMontoDeComando(valor) {
+  return String(valor ?? "").replace(
+    /\b(?:con|paga con|pagan con|recibe|recibo|entrega|entrego|abona con)\b\s+(?=(?:[\d.,]+|(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|millon|millones)\b)).*$/i,
+    " "
+  );
+}
+
 export function extraerCantidadDeComando(valor) {
-  const texto = normalizar(valor);
+  const texto = normalizar(quitarMontoDeComando(valor));
   const numeros = texto.match(/\d+(?:[.,]\d+)?/g) || [];
   if (numeros.length) {
     const numero = Number(numeros[numeros.length - 1].replace(",", "."));
@@ -236,6 +282,9 @@ export function extraerTextoDeProducto(valor) {
       if (/(cobr|vend|agreg|sum|compr|factur|lleva)/.test(palabra)) {
         return false;
       }
+      if (/^\d+$/.test(palabra)) return false;
+      if (["mil", "millon", "millones"].includes(palabra)) return false;
+      if (PALABRAS_PAGO.includes(palabra)) return false;
       return !FILLER_PRODUCTO.includes(palabra);
     });
   return salida.join(" ").trim();
@@ -381,4 +430,14 @@ export function extraerMonto(valor) {
   }
   const resultado = total + actual;
   return reconocido && resultado > 0 ? resultado : null;
+}
+
+export function extraerMontoRecibido(valor) {
+  const texto = normalizar(valor);
+  if (!texto) return null;
+  const coincidencia = texto.match(
+    /\b(?:con|paga con|pagan con|recibe|recibo|entrega|entrego|abona con)\b(.+)$/
+  );
+  if (!coincidencia) return null;
+  return extraerMonto(coincidencia[1]);
 }

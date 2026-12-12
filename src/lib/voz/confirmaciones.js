@@ -39,7 +39,32 @@ export function etiquetaMetodoPago(metodo) {
 }
 
 export function textoPreguntaMetodoPago() {
-  return "¿Cómo va a pagar el cliente? Puede decir: efectivo, punto, biopago o pago móvil.";
+  return "¿Cuál es el método de pago?";
+}
+
+export function textoConfirmacionCobro({
+  producto,
+  variante,
+  cantidad,
+  metodo,
+  totalTexto,
+  recibidoTexto,
+  cambioTexto,
+}) {
+  const nombre = describirProducto(producto, variante);
+  const numero = Number(cantidad) || 1;
+  const cantidadTexto = numero > 1 ? `, ${numero} unidades` : "";
+  const etiqueta = etiquetaMetodoPago(metodo);
+  const total = String(totalTexto || "").trim();
+  const base = `${nombre}${cantidadTexto}, ${etiqueta}, ${total}`;
+  const recibido = String(recibidoTexto || "").trim();
+  if (metodo === "efectivo" && recibido) {
+    const cambio = String(cambioTexto || "").trim();
+    const detalleCambio =
+      cambio && cambio !== "Bs. 0" ? ` Cambio ${cambio}.` : " Pago exacto.";
+    return `${base}. Recibe ${recibido}.${detalleCambio} ¿Confirmas?`;
+  }
+  return `${base}. ¿Confirmas?`;
 }
 
 export function textoPreguntaMonto(totalTexto) {

@@ -32,20 +32,21 @@ import {
   extraerCantidadDeComando,
   extraerIndiceOpcion,
   extraerMonto,
+  extraerMontoRecibido,
   extraerTextoDeProducto,
   normalizarTextoVoz,
 } from "@/lib/voz/comandosVenta";
-import { buscarCandidatosVoz } from "@/lib/voz/buscarProductoVoz";
+import { buscarCandidatosVoz, buscarGrupoPrecio } from "@/lib/voz/buscarProductoVoz";
 import { calcularResumenVenta } from "@/lib/voz/resumosVentas";
 import {
   describirProducto,
   etiquetaMetodoPago,
+  textoConfirmacionCobro,
   textoConfirmacionPrecio,
   textoConfirmacionVenta,
   textoPreguntaMetodoPago,
   textoPreguntaMonto,
   textoResultadoVenta,
-  textoResumenPago,
 } from "@/lib/voz/confirmaciones";
 
 const ESTADOS = {
@@ -224,13 +225,6 @@ export default function AsistenteVozPOS({
     setError("");
   }
 
-  async function solicitarConfirmacionPrecio(producto, variante) {
-    guardarConsultaPrecio({ producto, variante });
-    const pregunta = textoConfirmacionPrecio(producto, variante);
-    setEstado(ESTADOS.INACTIVO);
-    await decir(pregunta);
-  }
-
   async function confirmarConsultaPrecio() {
     const consulta = consultaPrecioRef.current;
     if (!consulta) {
@@ -376,6 +370,26 @@ export default function AsistenteVozPOS({
     setError("");
   }
 
+  function precioVesProducto(producto) {
+    const base = precioUnitarioVariante(producto, null);
+    if (Number(base.ves) > 0) return Number(base.ves);
+    const primera = producto?.variantes?.[0];
+    return primera ? Number(precioUnitarioVariante(producto, primera).ves) || 0 : 0;
+  }
+
+  async function leerListaPrecios(lista) {
+    const items = (lista?.items || []).slice(0, 10);
+    const partes = items.map(({ producto }) => {
+      const precio = precioVesProducto(producto);
+      return `${producto.nombre}: ${formatearVes(precio)}`;
+    });
+    const total = Number(lista?.total) || items.length;
+    const restantes = Math.max(0, total - items.length);
+    const extra = restantes > 0 ? ` Y quedan ${restantes} más.` : "";
+    setEstado(ESTADOS.INACTIVO);
+    await decir(`Precios. ${partes.join(". ")}.${extra}`);
+  }
+
   async function responderPrecio(producto, variante) {
     const precios = precioUnitarioVariante(producto, variante);
     const stock = Number(variante ? variante.stock : producto.stock) || 0;
@@ -397,7 +411,7 @@ export default function AsistenteVozPOS({
     await decir(texto);
   }
 
-  async function prepararVenta(producto, variante, cantidad) {
+  async function prepararVenta(producto, variante, cantidad, opciones = {}) {
     const cantidadNumero = Math.max(1, Math.floor(Number(cantidad) || 1));
     const stock = Number(variante ? variante.stock : producto.stock) || 0;
 
@@ -422,45 +436,94 @@ export default function AsistenteVozPOS({
       porcentajeIva,
     });
 
+    const metodo = opciones.metodoPago || null;
+    const montoRecibido = Number(opciones.montoRecibido) || 0;
+    const total = Number(calculado.totalVes) || 0;
+    const totalTexto = formatearVes(total);
+
     guardarPendiente(null);
     guardarSolicitud(
       { producto, variante, cantidad: cantidadNumero },
       calculado
     );
-    guardarPasoPago("metodo");
-    guardarMetodoPago(null);
-    guardarMontoRecibido(null);
-    const totalTexto = formatearVes(calculado.totalVes);
+
+    if (!metodo) {
+      guardarPasoPago("metodo");
+      guardarMetodoPago(null);
+      guardarMontoRecibido(montoRecibido > 0 ? montoRecibido : null);
+      setEstado(ESTADOS.INACTIVO);
+      await decir(
+        `Vas a cobrar ${cantidadNumero} de ${describirProducto(
+          producto,
+          variante
+        )} por ${totalTexto}. ${textoPreguntaMetodoPago()}`
+      );
+      return;
+    }
+
+    guardarMetodoPago(metodo);
+
+    if (metodo === "efectivo" && montoRecibido > 0 && montoRecibido < total) {
+      guardarPasoPago("monto");
+      guardarMontoRecibido(null);
+      setEstado(ESTADOS.INACTIVO);
+      await decir(
+        `El monto es menor al total de ${totalTexto}. ${textoPreguntaMonto(
+          totalTexto
+        )}`
+      );
+      return;
+    }
+
+    const recibido =
+      metodo === "efectivo" && montoRecibido > 0 ? montoRecibido : null;
+    guardarPasoPago(null);
+    guardarMontoRecibido(recibido);
     setEstado(ESTADOS.INACTIVO);
     await decir(
-      `Vas a cobrar ${cantidadNumero} de ${describirProducto(
+      textoConfirmacionCobro({
         producto,
-        variante
-      )} por ${totalTexto}. ${textoPreguntaMetodoPago()}`
+        variante,
+        cantidad: cantidadNumero,
+        metodo,
+        totalTexto,
+        recibidoTexto: recibido ? formatearVes(recibido) : "",
+        cambioTexto:
+          recibido && recibido > total ? formatearVes(recibido - total) : "",
+      })
     );
   }
 
   async function resolverOpcion(seleccion, contexto) {
     if (seleccion.accion === "precio") {
-      await solicitarConfirmacionPrecio(seleccion.producto, seleccion.variante);
+      await responderPrecio(seleccion.producto, seleccion.variante);
       return;
     }
     if (seleccion.accion === "cobrar") {
       await resolverOpcion(
         { producto: seleccion.producto, variante: seleccion.variante },
-        { modo: "venta", cantidad: contexto.cantidad || 1 }
+        {
+          modo: "venta",
+          cantidad: contexto.cantidad || 1,
+          metodoPago: contexto.metodoPago,
+          montoRecibido: contexto.montoRecibido,
+        }
       );
       return;
     }
     if (contexto.modo === "precio") {
-      await solicitarConfirmacionPrecio(seleccion.producto, seleccion.variante);
+      await responderPrecio(seleccion.producto, seleccion.variante);
       return;
     }
     if (contexto.modo === "elegir") {
       await preguntarPrecioOCobro(
         seleccion.producto,
         seleccion.variante,
-        contexto.cantidad || 1
+        contexto.cantidad || 1,
+        {
+          metodoPago: contexto.metodoPago,
+          montoRecibido: contexto.montoRecibido,
+        }
       );
       return;
     }
@@ -475,6 +538,8 @@ export default function AsistenteVozPOS({
       mostrarOpciones("variante", opciones, {
         modo: "venta",
         cantidad: contexto.cantidad,
+        metodoPago: contexto.metodoPago,
+        montoRecibido: contexto.montoRecibido,
       });
       setEstado(ESTADOS.INACTIVO);
       await decir(
@@ -485,7 +550,10 @@ export default function AsistenteVozPOS({
       return;
     }
 
-    await prepararVenta(producto, seleccion.variante, contexto.cantidad);
+    await prepararVenta(producto, seleccion.variante, contexto.cantidad, {
+      metodoPago: contexto.metodoPago,
+      montoRecibido: contexto.montoRecibido,
+    });
   }
 
   function textoOpcionesHabla(opciones, maximo = 3) {
@@ -495,7 +563,12 @@ export default function AsistenteVozPOS({
       .join(". ");
   }
 
-  async function preguntarPrecioOCobro(producto, variante, cantidad = 1) {
+  async function preguntarPrecioOCobro(
+    producto,
+    variante,
+    cantidad = 1,
+    opcionesExtra = {}
+  ) {
     const opciones = [
       {
         nombre: "Consultar el precio",
@@ -505,7 +578,11 @@ export default function AsistenteVozPOS({
       },
       { nombre: "Cobrarlo", accion: "cobrar", producto, variante },
     ];
-    mostrarOpciones("accion", opciones, { modo: "accion", cantidad });
+    mostrarOpciones("accion", opciones, {
+      modo: "accion",
+      cantidad,
+      ...opcionesExtra,
+    });
     setEstado(ESTADOS.INACTIVO);
     await decir(
       `Encontré ${describirProducto(
@@ -517,6 +594,8 @@ export default function AsistenteVozPOS({
 
   async function procesarPedido(texto) {
     const cantidad = Math.max(1, extraerCantidadDeComando(texto));
+    const metodoPago = detectarMetodoPago(texto);
+    const montoRecibido = extraerMontoRecibido(texto);
     const consulta = extraerTextoDeProducto(texto);
     if (!consulta) {
       setEstado(ESTADOS.INACTIVO);
@@ -544,7 +623,12 @@ export default function AsistenteVozPOS({
         producto: candidato.producto,
         variante: candidato.variante,
       }));
-      mostrarOpciones("producto", opciones, { modo: "elegir", cantidad });
+      mostrarOpciones("producto", opciones, {
+        modo: "elegir",
+        cantidad,
+        metodoPago,
+        montoRecibido,
+      });
       setEstado(ESTADOS.INACTIVO);
       await decir(
         `Encontré varias coincidencias. ${textoOpcionesHabla(
@@ -557,7 +641,8 @@ export default function AsistenteVozPOS({
     await preguntarPrecioOCobro(
       candidatos[0].producto,
       candidatos[0].variante,
-      cantidad
+      cantidad,
+      { metodoPago, montoRecibido }
     );
   }
 
@@ -566,6 +651,22 @@ export default function AsistenteVozPOS({
     if (!consulta) {
       setEstado(ESTADOS.INACTIVO);
       await decir("¿De qué producto quieres saber el precio?");
+      return;
+    }
+
+    const grupo = buscarGrupoPrecio({ texto: consulta, productos });
+    if (grupo.esGrupo) {
+      mostrarOpciones("lista_precio", [], {
+        items: grupo.items,
+        total: grupo.total,
+        etiqueta: grupo.etiqueta,
+        singular: grupo.singular,
+        tipo: grupo.tipo,
+      });
+      setEstado(ESTADOS.INACTIVO);
+      await decir(
+        `Encontré ${grupo.total} ${grupo.etiqueta}. ¿Te los leo todos?`
+      );
       return;
     }
 
@@ -600,14 +701,13 @@ export default function AsistenteVozPOS({
       return;
     }
 
-    await solicitarConfirmacionPrecio(
-      candidatos[0].producto,
-      candidatos[0].variante
-    );
+    await responderPrecio(candidatos[0].producto, candidatos[0].variante);
   }
 
   async function procesarVenta(texto) {
     const cantidad = Math.max(1, extraerCantidadDeComando(texto));
+    const metodoPago = detectarMetodoPago(texto);
+    const montoRecibido = extraerMontoRecibido(texto);
     const consulta = extraerTextoDeProducto(texto);
     if (!consulta) {
       setEstado(ESTADOS.INACTIVO);
@@ -636,7 +736,12 @@ export default function AsistenteVozPOS({
         producto: candidato.producto,
         variante: candidato.variante,
       }));
-      mostrarOpciones("producto", opciones, { modo: "venta", cantidad });
+      mostrarOpciones("producto", opciones, {
+        modo: "venta",
+        cantidad,
+        metodoPago,
+        montoRecibido,
+      });
       setEstado(ESTADOS.INACTIVO);
       await decir(
         `Encontré varias coincidencias. ${textoOpcionesHabla(
@@ -646,7 +751,12 @@ export default function AsistenteVozPOS({
       return;
     }
 
-    await resolverOpcion(candidatos[0], { modo: "venta", cantidad });
+    await resolverOpcion(candidatos[0], {
+      modo: "venta",
+      cantidad,
+      metodoPago,
+      montoRecibido,
+    });
   }
 
   async function confirmarVenta() {
@@ -728,6 +838,25 @@ export default function AsistenteVozPOS({
 
     try {
       const pendienteActual = pendienteRef.current;
+      if (pendienteActual?.tipo === "lista_precio") {
+        const intencionLista = detectarIntencionVoz(texto);
+        if (intencionLista === "confirmar") {
+          guardarPendiente(null);
+          await leerListaPrecios(pendienteActual);
+          return;
+        }
+        if (intencionLista === "cancelar") {
+          guardarPendiente(null);
+          setEstado(ESTADOS.INACTIVO);
+          await decir(
+            `Listo. ¿Cuál ${pendienteActual.singular || "producto"} te interesa?`
+          );
+          return;
+        }
+        guardarPendiente(null);
+        await procesarPrecio(texto);
+        return;
+      }
       if (pendienteActual) {
         const opciones = pendienteActual.opciones || [];
         const indice = extraerIndiceOpcion(texto, opciones.length);
@@ -766,21 +895,45 @@ export default function AsistenteVozPOS({
           await decir(`No entendí la forma de pago. ${textoPreguntaMetodoPago()}`);
           return;
         }
+        const solicitudActual = solicitudRef.current;
+        const total = Number(resumenRef.current?.totalVes) || 0;
+        const totalTexto = formatearVes(total);
+        if (!solicitudActual) {
+          guardarPasoPago(null);
+          setEstado(ESTADOS.INACTIVO);
+          await decir("No hay ninguna venta pendiente.");
+          return;
+        }
+        const monto =
+          extraerMontoRecibido(texto) || Number(montoRecibidoRef.current) || null;
         guardarMetodoPago(metodo);
-        if (metodo === "efectivo") {
+        if (metodo === "efectivo" && monto && monto < total) {
           guardarPasoPago("monto");
+          guardarMontoRecibido(null);
           setEstado(ESTADOS.INACTIVO);
           await decir(
-            textoPreguntaMonto(formatearVes(resumenRef.current?.totalVes || 0))
+            `El monto es menor al total de ${totalTexto}. ${textoPreguntaMonto(
+              totalTexto
+            )}`
           );
           return;
         }
+        const recibido = metodo === "efectivo" && monto ? monto : null;
         guardarPasoPago(null);
+        guardarMontoRecibido(recibido);
         setEstado(ESTADOS.INACTIVO);
         await decir(
-          textoResumenPago({
+          textoConfirmacionCobro({
+            producto: solicitudActual.producto,
+            variante: solicitudActual.variante,
+            cantidad: solicitudActual.cantidad,
             metodo,
-            totalTexto: formatearVes(resumenRef.current?.totalVes || 0),
+            totalTexto,
+            recibidoTexto: recibido ? formatearVes(recibido) : "",
+            cambioTexto:
+              recibido && recibido > total
+                ? formatearVes(recibido - total)
+                : "",
           })
         );
         return;
@@ -802,15 +955,20 @@ export default function AsistenteVozPOS({
           );
           return;
         }
+        const solicitudActual = solicitudRef.current;
         guardarMontoRecibido(monto);
         guardarPasoPago(null);
         setEstado(ESTADOS.INACTIVO);
         await decir(
-          textoResumenPago({
+          textoConfirmacionCobro({
+            producto: solicitudActual?.producto,
+            variante: solicitudActual?.variante,
+            cantidad: solicitudActual?.cantidad,
             metodo: "efectivo",
             totalTexto: formatearVes(total),
             recibidoTexto: formatearVes(monto),
-            cambioTexto: formatearVes(monto - total),
+            cambioTexto:
+              monto > total ? formatearVes(monto - total) : "",
           })
         );
         return;
@@ -888,18 +1046,23 @@ export default function AsistenteVozPOS({
   }
 
   function elegirMetodoPago(metodo) {
-    if (!solicitudRef.current || !resumenRef.current) return;
+    const solicitudActual = solicitudRef.current;
+    const resumenActual = resumenRef.current;
+    if (!solicitudActual || !resumenActual) return;
+    const totalTexto = formatearVes(resumenActual.totalVes);
     guardarMetodoPago(metodo);
-    const totalTexto = formatearVes(resumenRef.current?.totalVes || 0);
-    if (metodo === "efectivo") {
-      guardarPasoPago("monto");
-      setEstado(ESTADOS.INACTIVO);
-      void decir(textoPreguntaMonto(totalTexto));
-      return;
-    }
     guardarPasoPago(null);
+    guardarMontoRecibido(null);
     setEstado(ESTADOS.INACTIVO);
-    void decir(textoResumenPago({ metodo, totalTexto }));
+    void decir(
+      textoConfirmacionCobro({
+        producto: solicitudActual.producto,
+        variante: solicitudActual.variante,
+        cantidad: solicitudActual.cantidad,
+        metodo,
+        totalTexto,
+      })
+    );
   }
 
   function alternarManosLibres() {

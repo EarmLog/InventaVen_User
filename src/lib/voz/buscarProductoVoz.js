@@ -1,4 +1,13 @@
 import { normalizarTextoVoz, sinPlurin } from "./comandosVenta";
+
+const SINONIMOS_GRUPO = {
+  refresco: ["refresco", "bebida", "soda", "gaseosa"],
+  bebida: ["bebida", "refresco", "soda", "gaseosa"],
+  golosina: ["golosina", "chucheria", "dulce"],
+  chucheria: ["chucheria", "golosina", "dulce"],
+  alimento: ["alimento", "comida"],
+  limpieza: ["limpieza", "aseo"],
+};
 import { claveFonetica, similitudTexto } from "./foneticaVoz";
 
 const UMBRAL_CANDIDATO = 48;
@@ -138,5 +147,74 @@ export function buscarProductoVoz({ texto, productos }) {
     variante: mejor.variante,
     error: confianzaSuficiente ? null : "ambiguo",
     candidatos,
+  };
+}
+
+
+function tokensGrupo(valor) {
+  return normalizarTextoVoz(valor).split(" ").filter(Boolean);
+}
+
+function coincideTokenGrupo(token, tokensObjetivo) {
+  const base = sinPlurin(token);
+  for (const objetivo of tokensObjetivo) {
+    const normalizado = sinPlurin(objetivo);
+    if (!normalizado) continue;
+    if (normalizado === base) return true;
+    if (normalizado.includes(base) || base.includes(normalizado)) return true;
+  }
+  return false;
+}
+
+function sinonimosDe(token) {
+  return SINONIMOS_GRUPO[sinPlurin(token)] || [];
+}
+
+export function buscarGrupoPrecio({ texto, productos, limite = 50 }) {
+  const consulta = normalizarTextoVoz(texto);
+  const tokensConsulta = consulta.split(" ").filter(Boolean);
+  if (!tokensConsulta.length) {
+    return { items: [], total: 0, esGrupo: false, tipo: "nombre", etiqueta: "", singular: "" };
+  }
+
+  const activos = (productos || []).filter((producto) => producto.activo !== false);
+  const items = [];
+  let esCategoria = false;
+
+  for (const producto of activos) {
+    const tokensNombre = tokensGrupo(producto.nombre);
+    const tokensCategoria = tokensGrupo(producto.categoria);
+    const objetivo = [...tokensNombre, ...tokensCategoria];
+
+    const coincideTodo = tokensConsulta.every((token) => {
+      if (coincideTokenGrupo(token, tokensNombre)) return true;
+      if (coincideTokenGrupo(token, tokensCategoria)) {
+        esCategoria = true;
+        return true;
+      }
+      return sinonimosDe(token).some((sinonimo) =>
+        coincideTokenGrupo(sinonimo, tokensCategoria)
+      );
+    });
+
+    if (coincideTodo) {
+      items.push({ producto, variante: null });
+    }
+  }
+
+  const plural = tokensConsulta.some(
+    (token) => token.length > 3 && /(s|es)$/.test(token)
+  );
+  const tipo = esCategoria ? "categoria" : plural ? "plural" : "nombre";
+  const etiqueta = tokensConsulta[tokensConsulta.length - 1] || "productos";
+  const singular = sinPlurin(etiqueta) || etiqueta;
+
+  return {
+    items: items.slice(0, limite),
+    total: items.length,
+    esGrupo: items.length > 1 && tipo !== "nombre",
+    tipo,
+    etiqueta,
+    singular,
   };
 }
