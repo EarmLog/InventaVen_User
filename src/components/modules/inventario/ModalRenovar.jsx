@@ -14,11 +14,12 @@ import Alerta from "@/components/ui/Alerta";
 import { db } from "@/lib/db/baseDatos";
 import { renovarStock } from "@/lib/db/repositorios";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
-import { calcularPrecioDual, etiquetaEmpaque } from "@/lib/utilidades/precios";
+import { calcularPrecioDual, etiquetaEmpaque, esVentaPorPeso } from "@/lib/utilidades/precios";
 import {
   formatearUsd,
   formatearVes,
   formatearNumero,
+  formatearPeso,
   limpiarNumero,
   redondear,
 } from "@/lib/utilidades/formato";
@@ -58,6 +59,8 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
 
   if (!producto) return null;
 
+  const porPeso = esVentaPorPeso(producto);
+  const formatoCantidad = porPeso ? formatearPeso : formatearNumero;
   const haciaAlmacen = destino === "almacen";
   const costo = calcularPrecioDual(costoValor, moneda, tasaUsada);
   const tasaCompraAplicada = ivaActivo && aplicarIvaCompra
@@ -159,21 +162,21 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
               {haciaAlmacen ? "En almacén" : "Stock activo"}
             </p>
-            <p className="text-lg font-bold">{formatearNumero(stockActual)}</p>
+            <p className="text-lg font-bold">{formatoCantidad(stockActual)}</p>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
               Agregar
             </p>
             <p className="text-lg font-bold text-[var(--primario)]">
-              +{formatearNumero(cantidad)}
+              +{formatoCantidad(cantidad)}
             </p>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
               Nuevo stock
             </p>
-            <p className="text-lg font-bold">{formatearNumero(nuevoStock)}</p>
+            <p className="text-lg font-bold">{formatoCantidad(nuevoStock)}</p>
           </div>
         </div>
 
@@ -186,7 +189,7 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
               {producto.variantes.map((variante) => (
                 <option key={variante.id} value={variante.id}>
                   {variante.nombre} · {variante.sku} (stock{" "}
-                  {haciaAlmacen ? Number(variante.stockAlmacen) || 0 : variante.stock})
+                  {formatoCantidad(haciaAlmacen ? Number(variante.stockAlmacen) || 0 : variante.stock)})
                 </option>
               ))}
             </Selector>
@@ -198,13 +201,13 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
         )}
 
         <Campo
-          etiqueta={`Cantidad de ${producto.tipoEmpaque === "bulto" ? "bultos" : producto.tipoEmpaque === "empaque" ? "unidades (se suman al stock)" : "unidades"}`}
+          etiqueta={`Cantidad de ${porPeso ? "kilogramos" : producto.tipoEmpaque === "bulto" ? "bultos" : producto.tipoEmpaque === "empaque" ? "unidades (se suman al stock)" : "unidades"}`}
           requerido
         >
           <Entrada
             type="number"
             min="0.001"
-            step="1"
+            step={porPeso ? "0.001" : "1"}
             value={cantidad}
             onChange={(evento) => setCantidad(evento.target.value)}
             autoFocus
@@ -232,13 +235,13 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
               step="0.01"
               value={costoValor}
               onChange={(evento) => setCostoValor(evento.target.value)}
-              placeholder={`Costo actual: ${formatearVes(producto.precioCompraVes)}`}
+              placeholder={`Costo actual: ${formatearVes(producto.precioCompraVes)}${porPeso ? " / kg" : ""}`}
             />
           </div>
           {costoValor ? (
             <div className="mt-2 space-y-1 text-[11px] text-[var(--texto-suave)]">
               <p>
-                Costo base unitario: {formatearVes(costoBaseVes)} ·{" "}
+                Costo base {porPeso ? "por kg" : "unitario"}: {formatearVes(costoBaseVes)} ·{" "}
                 {formatearUsd(costoBaseUsd)}
               </p>
               {tasaCompraAplicada > 0 ? (
@@ -248,7 +251,7 @@ export default function ModalRenovar({ abierto, producto, tasa, onCerrar, onGuar
                     {formatearUsd(ivaUnidadUsd)}
                   </p>
                   <p className="font-semibold text-[var(--texto)]">
-                    Total unitario con IVA: {formatearVes(totalUnidadVes)} ·{" "}
+                    Total {porPeso ? "por kg" : "unitario"} con IVA: {formatearVes(totalUnidadVes)} ·{" "}
                     {formatearUsd(totalUnidadUsd)}
                   </p>
                   <p className="font-semibold text-[var(--texto)]">

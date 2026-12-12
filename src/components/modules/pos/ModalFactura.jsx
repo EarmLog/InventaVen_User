@@ -9,10 +9,12 @@ import { emitirComprobanteFiscal } from "@/lib/utilidades/impresoraFiscal";
 import {
   formatearFechaHora,
   formatearNumero,
+  formatearPeso,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
 } from "@/lib/utilidades/formato";
+import { sufijoPrecioVenta } from "@/lib/utilidades/precios";
 
 export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
   if (!venta) return null;
@@ -117,8 +119,13 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
                       : ""}
                   </p>
                 </td>
-                <td className="py-2 text-center">{formatearNumero(item.cantidad)}</td>
-                <td className="py-2 text-right">{formatearVes(item.precioUnitarioVes)}</td>
+                <td className="py-2 text-center">
+                  {item.ventaPorPeso ? formatearPeso(item.cantidad) : formatearNumero(item.cantidad)}
+                </td>
+                <td className="py-2 text-right">
+                  {formatearVes(item.precioUnitarioVes)}
+                  {item.ventaPorPeso ? sufijoPrecioVenta(item) : null}
+                </td>
                 <td className="py-2 text-right font-semibold">
                   {formatearVes(item.totalLineaVes)}
                 </td>

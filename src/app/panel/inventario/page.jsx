@@ -49,7 +49,12 @@ import ModalDuplicados from "@/components/modules/inventario/ModalDuplicados";
 import ModalBuscadorPrecios from "@/components/modules/inventario/ModalBuscadorPrecios";
 import ConfiguracionRecargas from "@/components/modules/configuracion/ConfiguracionRecargas";
 import Modal from "@/components/ui/Modal";
-import { calcularGanancia, etiquetaEmpaque } from "@/lib/utilidades/precios";
+import {
+  calcularGanancia,
+  etiquetaEmpaque,
+  esVentaPorPeso,
+  sufijoPrecioVenta,
+} from "@/lib/utilidades/precios";
 import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import {
   buscarPorCodigo,
@@ -58,6 +63,7 @@ import {
 import {
   formatearFecha,
   formatearNumero,
+  formatearPeso,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
@@ -691,28 +697,33 @@ function ContenidoInventario() {
                         </td>
                         <td>
                           <p className={["text-xs font-bold", bajoStock ? "text-[var(--peligro)]" : ""].join(" ")}>
-                            {formatearNumero(stockMostrado)}{" "}
-                            {producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}
+                            {esVentaPorPeso(producto)
+                              ? formatearPeso(stockMostrado)
+                              : `${formatearNumero(stockMostrado)} ${producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}`}
                           </p>
                           <p className="text-[10px] text-[var(--texto-tenue)]">
-                            {esAlmacen ? "activo" : "almacén"}: {formatearNumero(stockOtro)} · mín.{" "}
-                            {formatearNumero(producto.stockMinimo)}
+                            {esAlmacen ? "activo" : "almacén"}: {esVentaPorPeso(producto) ? formatearPeso(stockOtro) : formatearNumero(stockOtro)} · mín.{" "}
+                            {esVentaPorPeso(producto) ? formatearPeso(producto.stockMinimo) : formatearNumero(producto.stockMinimo)}
                           </p>
                         </td>
                         <td>
                           <p className="text-xs font-semibold">
                             {formatearVes(producto.precioCompraVes)}
+                            {sufijoPrecioVenta(producto)}
                           </p>
                           <p className="text-[10px] text-[var(--texto-tenue)]">
                             {formatearUsd(producto.precioCompraUsd)}
+                            {sufijoPrecioVenta(producto)}
                           </p>
                         </td>
                         <td>
                           <p className="text-xs font-semibold">
                             {formatearVes(producto.precioVentaVes)}
+                            {sufijoPrecioVenta(producto)}
                           </p>
                           <p className="text-[10px] text-[var(--texto-tenue)]">
                             {formatearUsd(producto.precioVentaUsd)}
+                            {sufijoPrecioVenta(producto)}
                           </p>
                         </td>
                         <td>
@@ -734,7 +745,7 @@ function ContenidoInventario() {
                           {producto.ofertaActiva ? (
                             <Etiqueta variante="advertencia">
                               -{formatearPorcentaje(producto.ofertaDescuento)} desde{" "}
-                              {formatearNumero(producto.ofertaCantidad)}
+                              {esVentaPorPeso(producto) ? formatearPeso(producto.ofertaCantidad) : formatearNumero(producto.ofertaCantidad)}
                             </Etiqueta>
                           ) : (
                             <span className="text-[10px] text-[var(--texto-tenue)]">Sin oferta</span>
@@ -884,11 +895,12 @@ function ContenidoInventario() {
 
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <Etiqueta variante={bajoStock ? "peligro" : "neutra"}>
-                      {formatearNumero(stockMostrado)}{" "}
-                      {producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}
+                      {esVentaPorPeso(producto)
+                        ? formatearPeso(stockMostrado)
+                        : `${formatearNumero(stockMostrado)} ${producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}`}
                     </Etiqueta>
                     <Etiqueta variante="neutra">
-                      {esAlmacen ? "activo" : "almacén"}: {formatearNumero(stockOtro)}
+                      {esAlmacen ? "activo" : "almacén"}: {esVentaPorPeso(producto) ? formatearPeso(stockOtro) : formatearNumero(stockOtro)}
                     </Etiqueta>
                     <Etiqueta variante="info">{etiquetaEmpaque(producto)}</Etiqueta>
                     {producto.visibleTienda ? (
@@ -897,7 +909,7 @@ function ContenidoInventario() {
                     {producto.ofertaActiva ? (
                       <Etiqueta variante="advertencia">
                         -{formatearPorcentaje(producto.ofertaDescuento)} desde{" "}
-                        {formatearNumero(producto.ofertaCantidad)}
+                        {esVentaPorPeso(producto) ? formatearPeso(producto.ofertaCantidad) : formatearNumero(producto.ofertaCantidad)}
                       </Etiqueta>
                     ) : null}
                     {producto.variantes?.length ? (
@@ -907,11 +919,11 @@ function ContenidoInventario() {
 
                   <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                     <div className="rounded-lg bg-[var(--superficie-2)] py-1.5">
-                      <p className="text-[9px] uppercase text-[var(--texto-tenue)]">Compra</p>
+                      <p className="text-[9px] uppercase text-[var(--texto-tenue)]">Compra{sufijoPrecioVenta(producto)}</p>
                       <p className="text-[11px] font-semibold">{formatearVes(producto.precioCompraVes)}</p>
                     </div>
                     <div className="rounded-lg bg-[var(--superficie-2)] py-1.5">
-                      <p className="text-[9px] uppercase text-[var(--texto-tenue)]">Venta</p>
+                      <p className="text-[9px] uppercase text-[var(--texto-tenue)]">Venta{sufijoPrecioVenta(producto)}</p>
                       <p className="text-[11px] font-semibold">{formatearVes(producto.precioVentaVes)}</p>
                     </div>
                     <div className="rounded-lg bg-[var(--primario-suave)] py-1.5">

@@ -41,6 +41,8 @@ export function formatearComprobanteFiscal({ venta, perfil = {} }) {
       totalLineaUsd: Number(item.totalLineaUsd) || 0,
       totalLineaVes: Number(item.totalLineaVes) || 0,
       costoUnitarioUsd: Number(item.costoUnitarioUsd) || 0,
+      ventaPorPeso: Boolean(item.ventaPorPeso),
+      unidadVenta: item.unidadVenta || (item.ventaPorPeso ? "kg" : "unidad"),
     })),
     baseImponibleUsd,
     baseImponibleVes,

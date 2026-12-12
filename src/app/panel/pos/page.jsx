@@ -36,6 +36,7 @@ import ModalFactura from "@/components/modules/pos/ModalFactura";
 import ModalRecargas from "@/components/modules/pos/ModalRecargas";
 import ModalImpresionesCopias from "@/components/modules/pos/ModalImpresionesCopias";
 import ModalEscaneoTicket from "@/components/modules/pos/ModalEscaneoTicket";
+import ModalVentaPeso from "@/components/modules/pos/ModalVentaPeso";
 import ModalBuscadorPrecios from "@/components/modules/inventario/ModalBuscadorPrecios";
 import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
@@ -47,10 +48,12 @@ import {
 import {
   calcularDescuentoOferta,
   etiquetaEmpaque,
+  esVentaPorPeso,
   precioUnitarioVariante,
 } from "@/lib/utilidades/precios";
 import {
   formatearNumero,
+  formatearPeso,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
@@ -71,6 +74,7 @@ export default function PaginaPOS() {
   const [categoria, setCategoria] = useState("todas");
   const [carrito, setCarrito] = useState([]);
   const [productoVariante, setProductoVariante] = useState(null);
+  const [productoPeso, setProductoPeso] = useState(null);
   const [cobrando, setCobrando] = useState(false);
   const [carritoMovil, setCarritoMovil] = useState(false);
   const [factura, setFactura] = useState(null);
@@ -149,6 +153,7 @@ export default function PaginaPOS() {
           variante: variante?.nombre || null,
           sku: variante?.sku || producto.sku,
           cantidad: item.cantidad,
+          ventaPorPeso: Boolean(producto.ventaPorPeso),
           precioUsd: precios.usd,
           precioVes: precios.ves,
           descuentoPct,
@@ -203,7 +208,10 @@ export default function PaginaPOS() {
     };
   }, [lineas, ivaActivo]);
 
-  const unidades = lineas.reduce((total, linea) => total + linea.cantidad, 0);
+  const unidades = lineas.reduce(
+    (total, linea) => total + (linea.ventaPorPeso ? 1 : linea.cantidad),
+    0
+  );
 
   function agregar(producto, variante = null) {
     const stock = Number(variante ? variante.stock : producto.stock) || 0;
@@ -231,6 +239,34 @@ export default function PaginaPOS() {
     });
     setProductoVariante(null);
     toast.success(`${producto.nombre} agregado al carrito.`, { duration: 1200 });
+  }
+
+  function agregarPorPeso(producto, variante, cantidad) {
+    const stock = Number(variante ? variante.stock : producto.stock) || 0;
+    if (cantidad <= 0) {
+      toast.error("El peso seleccionado debe ser mayor a cero.");
+      return;
+    }
+    if (cantidad > stock + 0.0001) {
+      toast.error(`Solo hay ${formatearPeso(stock)} disponibles de ${producto.nombre}.`);
+      return;
+    }
+    const clave = `${producto.id}::${variante?.id || "base"}`;
+    const existente = carrito.find((item) => item.clave === clave);
+    if (existente) {
+      setCarrito((anterior) =>
+        anterior.map((item) =>
+          item.clave === clave ? { ...item, cantidad: redondear(item.cantidad + cantidad, 3) } : item
+        )
+      );
+    } else {
+      setCarrito((anterior) => [
+        ...anterior,
+        { clave, productoId: producto.id, varianteId: variante?.id || null, cantidad: redondear(cantidad, 3) },
+      ]);
+    }
+    setProductoPeso(null);
+    toast.success(`${producto.nombre} agregado por peso.`, { duration: 1200 });
   }
 
   function agregarLineasDesdeTicket(lineasTicket) {
@@ -299,6 +335,14 @@ export default function PaginaPOS() {
   }
 
   function alTocarProducto(producto) {
+    if (esVentaPorPeso(producto)) {
+      if ((producto.variantes || []).length > 0) {
+        setProductoVariante(producto);
+        return;
+      }
+      setProductoPeso({ producto, variante: null });
+      return;
+    }
     if ((producto.variantes || []).length > 0) {
       setProductoVariante(producto);
       return;
@@ -592,7 +636,9 @@ export default function PaginaPOS() {
                       <Etiqueta variante={agotado ? "peligro" : bajoStock ? "advertencia" : "neutra"}>
                         {agotado
                           ? "Agotado"
-                          : `${formatearNumero(stock)} ${producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}`}
+                          : esVentaPorPeso(producto)
+                            ? formatearPeso(stock)
+                            : `${formatearNumero(stock)} ${producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}`}
                       </Etiqueta>
                       {variantes ? (
                         <Etiqueta variante="info">{variantes} var.</Etiqueta>
@@ -608,10 +654,12 @@ export default function PaginaPOS() {
                     <div className="mt-auto pt-2.5">
                       <p className="dato-precio text-base font-bold tracking-tight">
                         {formatearVes(precio.ves)}
+                        {esVentaPorPeso(producto) ? <span className="text-xs font-normal"> / kg</span> : null}
                       </p>
                       <div className="flex items-center justify-between gap-1">
                         <p className="text-[10px] text-[var(--texto-tenue)]">
                           {formatearUsd(precio.usd)}
+                          {esVentaPorPeso(producto) ? " / kg" : ""}
                         </p>
                         <span className="text-[9px] uppercase tracking-wide text-[var(--texto-tenue)]">
                           {etiquetaEmpaque(producto)}
@@ -680,7 +728,13 @@ export default function PaginaPOS() {
                 key={variante.id}
                 type="button"
                 disabled={stock <= 0}
-                onClick={() => agregar(productoVariante, variante)}
+                onClick={() => {
+                  if (esVentaPorPeso(productoVariante)) {
+                    setProductoPeso({ producto: productoVariante, variante });
+                    return;
+                  }
+                  agregar(productoVariante, variante);
+                }}
                 className="rounded-xl border border-[var(--borde)] p-3 text-left transition hover:border-[var(--primario)]/50 hover:bg-[var(--superficie-2)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -709,6 +763,14 @@ export default function PaginaPOS() {
           </div>
         ) : null}
       </Modal>
+
+      <ModalVentaPeso
+        abierto={Boolean(productoPeso)}
+        producto={productoPeso?.producto || null}
+        variante={productoPeso?.variante || null}
+        onCerrar={() => setProductoPeso(null)}
+        onAgregar={agregarPorPeso}
+      />
 
       <ModalBuscadorPrecios
         abierto={modalPrecios}

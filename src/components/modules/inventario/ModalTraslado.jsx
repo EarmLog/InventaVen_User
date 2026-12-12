@@ -10,7 +10,13 @@ import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
 import Alerta from "@/components/ui/Alerta";
 import { trasladarStock } from "@/lib/db/repositorios";
-import { formatearNumero, limpiarNumero } from "@/lib/utilidades/formato";
+import { esVentaPorPeso } from "@/lib/utilidades/precios";
+import { UNIDAD_PESO } from "@/lib/utilidades/constantes";
+import {
+  formatearNumero,
+  formatearPeso,
+  limpiarNumero,
+} from "@/lib/utilidades/formato";
 
 export default function ModalTraslado({
   abierto,
@@ -38,6 +44,8 @@ export default function ModalTraslado({
 
   if (!producto) return null;
 
+  const porPeso = esVentaPorPeso(producto);
+  const formatoCantidad = porPeso ? formatearPeso : formatearNumero;
   const varianteSeleccionada = (producto.variantes || []).find(
     (variante) => variante.id === varianteId
   );
@@ -63,7 +71,7 @@ export default function ModalTraslado({
     }
     if (cantidadNumero > disponible) {
       setError(
-        `Solo hay ${formatearNumero(disponible)} disponibles en ${
+        `Solo hay ${formatoCantidad(disponible)} disponibles en ${
           desde === "almacen" ? "el almacén" : "el activo"
         }.`
       );
@@ -79,7 +87,7 @@ export default function ModalTraslado({
         hacia,
       });
       toast.success(
-        `Traslado aplicado: ${cantidadNumero} de ${
+        `Traslado aplicado: ${formatoCantidad(cantidadNumero)} de ${
           desde === "almacen" ? "almacén" : "activo"
         } a ${hacia === "almacen" ? "almacén" : "activo"}.`
       );
@@ -96,7 +104,7 @@ export default function ModalTraslado({
     <Modal
       abierto={abierto}
       onCerrar={onCerrar}
-      titulo="Trasladar unidades"
+      titulo="Trasladar stock"
       descripcion={`${producto.nombre} · ${producto.sku}`}
       ancho="md"
       bloqueado={guardando}
@@ -134,13 +142,13 @@ export default function ModalTraslado({
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
               Disponible en {desde === "almacen" ? "almacén" : "activo"}
             </p>
-            <p className="text-lg font-bold">{formatearNumero(disponible)}</p>
+            <p className="text-lg font-bold">{formatoCantidad(disponible)}</p>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
               Actual en {hacia === "almacen" ? "almacén" : "activo"}
             </p>
-            <p className="text-lg font-bold">{formatearNumero(enDestino)}</p>
+            <p className="text-lg font-bold">{formatoCantidad(enDestino)}</p>
           </div>
         </div>
 
@@ -159,11 +167,11 @@ export default function ModalTraslado({
           </Campo>
         ) : null}
 
-        <Campo etiqueta="Cantidad a trasladar" requerido>
+        <Campo etiqueta={`Cantidad a trasladar (${porPeso ? UNIDAD_PESO : "unidades"})`} requerido>
           <Entrada
             type="number"
             min="0.001"
-            step="1"
+            step={porPeso ? "0.001" : "1"}
             value={cantidad}
             onChange={(evento) => setCantidad(evento.target.value)}
             autoFocus

@@ -1,4 +1,5 @@
-import { redondear } from "./formato";
+import { redondear, formatearNumero, formatearPeso } from "./formato";
+import { UNIDAD_PESO } from "./constantes";
 
 const DECIMALES_USD = 4;
 
@@ -83,12 +84,29 @@ export function precioConDescuento(precio, descuentoPorcentaje) {
   return redondear((Number(precio) || 0) * (1 - descuento / 100));
 }
 
+export function esVentaPorPeso(entidad) {
+  return Boolean(entidad?.ventaPorPeso);
+}
+
 export function etiquetaEmpaque(producto) {
+  if (esVentaPorPeso(producto)) {
+    return `Por ${UNIDAD_PESO}`;
+  }
   if (producto?.tipoEmpaque === "bulto") {
     const unidades = Number(producto.unidadesPorBulto) || 1;
     return `Bulto x${unidades}`;
   }
   return "Unidad";
+}
+
+export function formatearCantidadVenta(item) {
+  return esVentaPorPeso(item)
+    ? formatearPeso(item?.cantidad)
+    : formatearNumero(item?.cantidad);
+}
+
+export function sufijoPrecioVenta(entidad) {
+  return esVentaPorPeso(entidad) ? `/${UNIDAD_PESO}` : "";
 }
 
 export function precioUnitarioVariante(producto, variante) {

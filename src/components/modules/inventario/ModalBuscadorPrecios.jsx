@@ -9,9 +9,13 @@ import Selector from "@/components/ui/Selector";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import { PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import { calcularIvaLinea } from "@/lib/utilidades/iva";
-import { precioUnitarioVariante } from "@/lib/utilidades/precios";
+import {
+  esVentaPorPeso,
+  precioUnitarioVariante,
+} from "@/lib/utilidades/precios";
 import {
   formatearNumero,
+  formatearPeso,
   formatearUsd,
   formatearVes,
   redondear,
@@ -64,6 +68,7 @@ export default function ModalBuscadorPrecios({
           sku: variante?.sku || producto.sku,
           categoria: producto.categoria || "Sin categoría",
           stock,
+          ventaPorPeso: esVentaPorPeso(producto),
           precios,
           aplicaIva,
           iva,
@@ -148,7 +153,7 @@ export default function ModalBuscadorPrecios({
                         <Etiqueta variante="peligro">Agotado</Etiqueta>
                       ) : (
                         <Etiqueta variante="neutra">
-                          {formatearNumero(fila.stock)} disp.
+                          {fila.ventaPorPeso ? formatearPeso(fila.stock) : formatearNumero(fila.stock)} disp.
                         </Etiqueta>
                       )}
                     </div>
@@ -160,9 +165,11 @@ export default function ModalBuscadorPrecios({
                   <div className="shrink-0 text-left sm:text-right">
                     <p className="text-4xl font-extrabold leading-none tracking-tight sm:text-5xl">
                       {formatearVes(fila.aplicaIva ? fila.totalVes : fila.precios.ves)}
+                      {fila.ventaPorPeso ? <span className="text-lg font-semibold"> / kg</span> : null}
                     </p>
                     <p className="mt-1 text-sm font-semibold text-[var(--texto-suave)]">
                       {formatearUsd(fila.aplicaIva ? fila.totalUsd : fila.precios.usd)}
+                      {fila.ventaPorPeso ? " / kg" : ""}
                     </p>
                     {fila.aplicaIva ? (
                       <p className="mt-0.5 text-[10px] font-semibold text-[var(--primario)]">

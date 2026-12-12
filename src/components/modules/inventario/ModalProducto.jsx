@@ -27,8 +27,10 @@ import {
   SECUENCIAS,
   MONEDAS,
   sugerenciasParaCategoria,
+  categoriaSugierePeso,
   CLAVES_AJUSTES,
   PORCENTAJE_IVA,
+  UNIDAD_PESO,
 } from "@/lib/utilidades/constantes";
 import { baseSku, numeracionCorrelativa } from "@/lib/utilidades/sku";
 import {
@@ -38,6 +40,7 @@ import {
 } from "@/lib/utilidades/precios";
 import {
   formatearNumero,
+  formatearPeso,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
@@ -53,6 +56,7 @@ function formularioDesdeProducto(producto) {
       codigoBarra: "",
       descripcion: "",
       categoria: "Otros",
+      ventaPorPeso: false,
       tipoEmpaque: "unidad",
       unidadesPorBulto: 12,
       cantidadEmpaques: "0",
@@ -88,6 +92,7 @@ function formularioDesdeProducto(producto) {
     codigoBarra: producto.codigoBarra || "",
     descripcion: producto.descripcion || "",
     categoria: producto.categoria || "Otros",
+    ventaPorPeso: Boolean(producto.ventaPorPeso),
     tipoEmpaque,
     unidadesPorBulto,
     cantidadEmpaques: tipoEmpaque === "empaque" && unidadesPorBulto > 0 ? String(Math.max(0, Math.round(stock / unidadesPorBulto))) : "0",
@@ -122,6 +127,7 @@ function formularioDesdeProducto(producto) {
 
 export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGuardado }) {
   const [formulario, setFormulario] = useState(() => formularioDesdeProducto(producto));
+  const [pesoManual, setPesoManual] = useState(Boolean(producto?.ventaPorPeso));
   const [siguienteNumero, setSiguienteNumero] = useState(1);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -150,6 +156,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     if (!abierto) return;
     const base = formularioDesdeProducto(producto);
     setFormulario(base);
+    setPesoManual(Boolean(base.ventaPorPeso));
     setError("");
     setFoto(null);
     setFotoInfo(null);
@@ -170,7 +177,37 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
     setFormulario((anterior) => ({ ...anterior, [campo]: valor }));
   }
 
-  const tipoEmpaque = formulario.tipoEmpaque || "unidad";
+  function cambiarCategoria(valor) {
+    setFormulario((anterior) => {
+      const sugerir = categoriaSugierePeso(valor);
+      const activarPeso = sugerir && !pesoManual;
+      const ventaPorPeso = activarPeso ? true : anterior.ventaPorPeso;
+      return {
+        ...anterior,
+        categoria: valor,
+        ventaPorPeso,
+        ...(ventaPorPeso
+          ? { tipoEmpaque: "unidad", unidadesPorBulto: 1, compraBase: "unidad" }
+          : {}),
+      };
+    });
+  }
+
+  function cambiarVentaPorPeso(valor) {
+    setPesoManual(true);
+    setFormulario((anterior) => ({
+      ...anterior,
+      ventaPorPeso: valor,
+      ...(valor
+        ? { tipoEmpaque: "unidad", unidadesPorBulto: 1, compraBase: "unidad" }
+        : {}),
+    }));
+  }
+
+  const tipoEmpaque = formulario.ventaPorPeso
+    ? "unidad"
+    : formulario.tipoEmpaque || "unidad";
+  const sugierePeso = categoriaSugierePeso(formulario.categoria);
   const esEmpaque = tipoEmpaque === "empaque" || tipoEmpaque === "bulto";
   const unidadesPorEmpaque = Math.max(1, Math.round(limpiarNumero(formulario.unidadesPorBulto, 1) || 1));
   const cantidadEmpaques = Math.max(0, Math.round(limpiarNumero(formulario.cantidadEmpaques, 0) || 0));
@@ -387,6 +424,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
         codigoBarra: formulario.codigoBarra.trim(),
         descripcion: formulario.descripcion,
         categoria: formulario.categoria,
+        ventaPorPeso: formulario.ventaPorPeso,
         tipoEmpaque: tipoEmpaque,
         unidadesPorBulto: unidadesPorEmpaque,
         precioCompraUsd: compra.usd,
@@ -476,7 +514,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                 <Entrada value={formulario.nombre} onChange={(e) => cambiar("nombre", e.target.value)} placeholder="Ej. Pan, Harina de maíz..." maxLength={160} autoFocus required />
               </Campo>
               <Campo etiqueta="Categoría">
-                <Selector value={formulario.categoria} onChange={(e) => cambiar("categoria", e.target.value)}>
+                <Selector value={formulario.categoria} onChange={(e) => cambiarCategoria(e.target.value)}>
                   {CATEGORIAS_SUGERIDAS.map((c) => <option key={c} value={c}>{c}</option>)}
                 </Selector>
               </Campo>
@@ -537,8 +575,8 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                             </Selector>
                             {!sugerencias.includes(variante.nombre) ? <Entrada value={variante.nombre} onChange={(e) => actualizarVariante(indice, "nombre", e.target.value)} placeholder="Escribe la variante personalizada" maxLength={120} /> : null}
                           </div>
-                          <Entrada type="number" min="0" step="1" value={variante.stock} onChange={(e) => actualizarVariante(indice, "stock", e.target.value)} placeholder="Stock" />
-                          <Entrada type="number" min="0" step="0.01" value={variante.precioVes} onChange={(e) => actualizarVariante(indice, "precioVes", e.target.value)} placeholder="Precio Bs. (opc.)" />
+                          <Entrada type="number" min="0" step={formulario.ventaPorPeso ? "0.001" : "1"} value={variante.stock} onChange={(e) => actualizarVariante(indice, "stock", e.target.value)} placeholder={formulario.ventaPorPeso ? `Stock (${UNIDAD_PESO})` : "Stock"} />
+                          <Entrada type="number" min="0" step="0.01" value={variante.precioVes} onChange={(e) => actualizarVariante(indice, "precioVes", e.target.value)} placeholder={`Precio Bs.${formulario.ventaPorPeso ? `/${UNIDAD_PESO}` : ""} (opc.)`} />
                           <Boton variante="fantasma" tamano="icono" onClick={() => eliminarVariante(indice)} title="Eliminar variante"><Trash2 className="h-4 w-4 text-[var(--peligro)]" /></Boton>
                           <div className="sm:col-span-4 flex flex-wrap items-center gap-2 text-[10px] text-[var(--texto-tenue)]">
                             <Etiqueta variante="neutra">{variante.sku || "SKU automático"}</Etiqueta>
@@ -563,23 +601,45 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3">
+                <Interruptor
+                  activo={formulario.ventaPorPeso}
+                  onCambio={cambiarVentaPorPeso}
+                  etiqueta="Se vende por peso (kg)"
+                  descripcion={
+                    sugierePeso && !formulario.ventaPorPeso
+                      ? "Esta categoría suele venderse por peso. Actívalo para vender en gramos o kilogramos."
+                      : "El stock y los precios se manejan por kilogramo. El POS permitirá vender gramos o kilos."
+                  }
+                />
+              </div>
               <Campo etiqueta="Presentación" ayuda="Elige cómo manejas este producto.">
-                <Selector value={formulario.tipoEmpaque} onChange={(e) => {
-                  const v = e.target.value;
-                  setFormulario((a) => ({
-                    ...a,
-                    tipoEmpaque: v,
-                    compraBase: (v === "empaque" || v === "bulto") ? "paquete" : "unidad",
-                    cantidadEmpaques: v === "empaque" ? (a.cantidadEmpaques || "0") : a.cantidadEmpaques,
-                  }));
-                }}>
-                  <option value="unidad">Unidad / Detal</option>
-                  <option value="empaque">Empaque (compras por paquete, vendes por unidad)</option>
-                  <option value="bulto">Bulto / Paquete / Caja (vendes por bulto)</option>
-                </Selector>
+                {formulario.ventaPorPeso ? (
+                  <div className="rounded-xl border border-[var(--primario)]/25 bg-[var(--primario-suave)] px-3 py-2 text-xs font-semibold text-[var(--primario-fuerte)]">
+                    Venta por peso ({UNIDAD_PESO}). Empaques y bultos no aplican.
+                  </div>
+                ) : (
+                  <Selector value={formulario.tipoEmpaque} onChange={(e) => {
+                    const v = e.target.value;
+                    setFormulario((a) => ({
+                      ...a,
+                      tipoEmpaque: v,
+                      compraBase: (v === "empaque" || v === "bulto") ? "paquete" : "unidad",
+                      cantidadEmpaques: v === "empaque" ? (a.cantidadEmpaques || "0") : a.cantidadEmpaques,
+                    }));
+                  }}>
+                    <option value="unidad">Unidad / Detal</option>
+                    <option value="empaque">Empaque (compras por paquete, vendes por unidad)</option>
+                    <option value="bulto">Bulto / Paquete / Caja (vendes por bulto)</option>
+                  </Selector>
+                )}
               </Campo>
 
-              {tipoEmpaque === "unidad" ? (
+              {formulario.ventaPorPeso ? (
+                <Campo etiqueta={`Stock disponible (${UNIDAD_PESO})`} ayuda="Peso total disponible para vender. Puedes usar decimales.">
+                  <Entrada type="number" min="0" step="0.001" value={formulario.conVariantes ? stockVariantes : formulario.stock} onChange={(e) => cambiar("stock", e.target.value)} disabled={formulario.conVariantes} />
+                </Campo>
+              ) : tipoEmpaque === "unidad" ? (
                 <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2.5 text-xs text-[var(--texto-suave)]">Se vende y controla por unidad.</div>
               ) : (
                 <Campo etiqueta="Unidades que trae cada paquete/empaque" ayuda="Ej.: un combo de pan trae 12 unidades.">
@@ -601,9 +661,18 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                 </Campo>
               )}
 
-              <Campo etiqueta={tipoEmpaque === "unidad" ? "Stock mínimo para alerta (unidades)" : "Stock mínimo para alerta (unidades)"} ayuda="Te avisamos cuando baje de este número (en unidades).">
-                <Entrada type="number" min="0" step="1" value={formulario.stockMinimo} onChange={(e) => cambiar("stockMinimo", e.target.value)} />
+              <Campo
+                etiqueta={`Stock mínimo para alerta (${formulario.ventaPorPeso ? UNIDAD_PESO : "unidades"})`}
+                ayuda={formulario.ventaPorPeso ? "Te avisamos cuando el peso disponible baje de este valor." : "Te avisamos cuando baje de este número (en unidades)."}
+              >
+                <Entrada type="number" min="0" step={formulario.ventaPorPeso ? "0.001" : "1"} value={formulario.stockMinimo} onChange={(e) => cambiar("stockMinimo", e.target.value)} />
               </Campo>
+
+              {formulario.ventaPorPeso && formulario.conVariantes ? (
+                <div className="sm:col-span-2 rounded-xl border border-[var(--primario)]/25 bg-[var(--primario-suave)] px-3 py-2.5 text-xs text-[var(--primario-fuerte)]">
+                  El stock por variante se escribe en {UNIDAD_PESO} y puede usar decimales.
+                </div>
+              ) : null}
 
               {tipoEmpaque === "bulto" ? (
                 <Campo etiqueta="¿Cómo lo vendes?">
@@ -642,7 +711,12 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wide text-[var(--texto-suave)]">Costo de compra</h4>
                   <div className="flex items-center gap-2">
-                    {esEmpaque ? (
+            {formulario.ventaPorPeso ? (
+              <div className="mt-3 rounded-xl border border-[var(--primario)]/25 bg-[var(--primario-suave)] px-3 py-2.5 text-xs text-[var(--primario-fuerte)]">
+                <span className="font-semibold">Total en inventario: {formatearPeso(totalUnidadesInventario)}</span> disponibles para vender por peso.
+                {formulario.conVariantes ? " La suma incluye todas las variantes." : ""}
+              </div>
+            ) : esEmpaque ? (
                       <Selector className="w-auto py-1 text-xs" value={formulario.compraBase} onChange={(e) => {
                         const base = e.target.value;
                         setFormulario((a) => {
@@ -667,7 +741,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                     </Selector>
                   </div>
                 </div>
-                <p className="mt-1 text-[10px] text-[var(--texto-tenue)]">{esEmpaque && formulario.compraBase === 'paquete' ? 'Escribe lo que pagaste por el paquete completo (ej. 300 por 12 panes).' : 'Escribe lo que pagaste por cada unidad.'}</p>
+                <p className="mt-1 text-[10px] text-[var(--texto-tenue)]">{esEmpaque && formulario.compraBase === 'paquete' ? 'Escribe lo que pagaste por el paquete completo (ej. 300 por 12 panes).' : formulario.ventaPorPeso ? `Escribe lo que pagaste por cada ${UNIDAD_PESO}.` : 'Escribe lo que pagaste por cada unidad.'}</p>
                 <div className="mt-3">
                   <Entrada type="number" min="0" step="0.01" value={formulario.compraValor} onChange={(e) => cambiarCompraValor(e.target.value)} placeholder="0.00" />
                 </div>
@@ -705,7 +779,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                       </Selector>
                     </div>
                   </Campo>
-                  <Campo etiqueta="Precio de venta (por unidad)" ayuda="Si lo editas, se recalcula la ganancia.">
+                  <Campo etiqueta={`Precio de venta (${formulario.ventaPorPeso ? `por ${UNIDAD_PESO}` : "por unidad"})`} ayuda="Si lo editas, se recalcula la ganancia.">
                     <Entrada type="number" min="0" step="0.01" value={modoGanancia === 'porcentaje' ? String(formulario.monedaVenta === 'USD' ? ventaCalculadaUsd : ventaCalculadaVes) : formulario.ventaValor} onChange={(e) => { if (modoGanancia === 'porcentaje') { setFormulario((a)=>({...a, modoGanancia:'manual', ventaValor: e.target.value, gananciaPct: String(redondear(((calcularPrecioDual(e.target.value,a.monedaVenta,tasaUsada).usd - compra.usd)/(compra.usd||1))*100,2))})); } else { cambiarVentaValor(e.target.value); } }} placeholder="0.00" />
                   </Campo>
                 </div>
@@ -748,7 +822,7 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
 
             <div className="mt-3 grid gap-3 rounded-2xl border border-[var(--primario)]/25 bg-[var(--primario-suave)] p-4 sm:grid-cols-3">
               <div>
-                <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Ganancia por unidad</p>
+                <p className="text-[10px] uppercase tracking-wide text-[var(--primario-fuerte)]/70">Ganancia por {formulario.ventaPorPeso ? UNIDAD_PESO : "unidad"}</p>
                 <p className="mt-0.5 text-lg font-bold text-[var(--primario-fuerte)]">{formatearVes(ganancia.gananciaVes)}</p>
                 <p className="text-[11px] text-[var(--primario-fuerte)]/70">{formatearUsd(ganancia.gananciaUsd)}</p>
               </div>
@@ -807,13 +881,13 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
                 <Interruptor activo={formulario.ofertaActiva} onCambio={(valor) => cambiar("ofertaActiva", valor)} etiqueta="Activar oferta por cantidad" descripcion="Si el cliente compra cierta cantidad, se aplica un descuento automático en el POS." />
                 {formulario.ofertaActiva ? (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <Campo etiqueta="A partir de (cantidad)">
-                      <Entrada type="number" min="1" step="1" value={formulario.ofertaCantidad} onChange={(e) => cambiar("ofertaCantidad", e.target.value)} />
+                    <Campo etiqueta={`A partir de (${formulario.ventaPorPeso ? UNIDAD_PESO : "cantidad"})`}>
+                      <Entrada type="number" min={formulario.ventaPorPeso ? "0.001" : "1"} step={formulario.ventaPorPeso ? "0.001" : "1"} value={formulario.ofertaCantidad} onChange={(e) => cambiar("ofertaCantidad", e.target.value)} />
                     </Campo>
                     <Campo etiqueta="Descuento (%)">
                       <Entrada type="number" min="1" max="100" step="1" value={formulario.ofertaDescuento} onChange={(e) => cambiar("ofertaDescuento", e.target.value)} />
                     </Campo>
-                    <p className="text-[11px] text-[var(--texto-suave)] sm:col-span-2">Ejemplo: a partir de {formulario.ofertaCantidad || 0} {tipoEmpaque === "bulto" ? "bultos" : "unidades"}, se descuenta {formulario.ofertaDescuento || 0}%.</p>
+                    <p className="text-[11px] text-[var(--texto-suave)] sm:col-span-2">Ejemplo: a partir de {formulario.ofertaCantidad || 0} {formulario.ventaPorPeso ? UNIDAD_PESO : tipoEmpaque === "bulto" ? "bultos" : "unidades"}, se descuenta {formulario.ofertaDescuento || 0}%.</p>
                   </div>
                 ) : null}
               </div>

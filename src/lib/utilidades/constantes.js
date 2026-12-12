@@ -51,6 +51,12 @@ export const TIPOS_ERROR_VENTA = [
 
 export const CATEGORIAS_SUGERIDAS = [
   "Alimentos",
+  "Carnicería",
+  "Charcutería",
+  "Pescadería",
+  "Pollería",
+  "Fiambrería",
+  "Embutidos",
   "Bebidas",
   "Confitería",
   "Limpieza",
@@ -61,6 +67,25 @@ export const CATEGORIAS_SUGERIDAS = [
   "Tecnología",
   "Otros",
 ];
+
+export const UNIDAD_PESO = "kg";
+
+const PALABRAS_CLAVE_PESO = [
+  "carniceria",
+  "charcuteria",
+  "pescaderia",
+  "polleria",
+  "fiambreria",
+  "embutido",
+];
+
+export function categoriaSugierePeso(categoria) {
+  const texto = String(categoria || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return PALABRAS_CLAVE_PESO.some((palabra) => texto.includes(palabra));
+}
 
 export const TIPOS_CUENTA = [
   {
@@ -105,6 +130,50 @@ export const SUGERENCIAS_VARIANTES = {
     "Caja",
     "Unidad",
     "Granel",
+  ],
+  Carnicería: [
+    "Kilo",
+    "Medio kilo",
+    "Cuarto de kilo",
+    "Corte",
+    "Pieza",
+    "Entero",
+  ],
+  Charcutería: [
+    "Kilo",
+    "Medio kilo",
+    "Cuarto de kilo",
+    "Lonja",
+    "Unidad",
+  ],
+  Pescadería: [
+    "Kilo",
+    "Medio kilo",
+    "Pieza",
+    "Filete",
+    "Entero",
+  ],
+  Pollería: [
+    "Kilo",
+    "Pieza",
+    "Entero",
+    "Medio",
+    "Ala",
+    "Muslo",
+  ],
+  Fiambrería: [
+    "Kilo",
+    "Medio kilo",
+    "Cuarto de kilo",
+    "Lonja",
+    "Unidad",
+  ],
+  Embutidos: [
+    "Kilo",
+    "Medio kilo",
+    "Cuarto de kilo",
+    "Unidad",
+    "Paquete",
   ],
   Bebidas: [
     "Lata",

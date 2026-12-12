@@ -26,6 +26,15 @@ export function formatearNumero(valor) {
   return formatoNumero.format(Number(valor) || 0);
 }
 
+export function formatearPeso(valorKg) {
+  const kg = Number(valorKg) || 0;
+  const gramos = redondear(kg * 1000, 0);
+  if (gramos > 0 && gramos < 1000) {
+    return `${formatoNumero.format(gramos)} g`;
+  }
+  return `${formatoNumero.format(kg)} kg`;
+}
+
 export function formatearPorcentaje(valor) {
   return `${formatoNumero.format(Number(valor) || 0)}%`;
 }

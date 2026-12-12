@@ -7,11 +7,14 @@ import Etiqueta from "@/components/ui/Etiqueta";
 import {
   calcularGanancia,
   etiquetaEmpaque,
+  esVentaPorPeso,
   precioUnitarioVariante,
+  sufijoPrecioVenta,
 } from "@/lib/utilidades/precios";
 import {
   formatearFechaHora,
   formatearNumero,
+  formatearPeso,
   formatearPorcentaje,
   formatearUsd,
   formatearVes,
@@ -32,6 +35,9 @@ export default function ModalDetalleProducto({
     producto.precioCompraVes,
     producto.precioVentaVes
   );
+  const porPeso = esVentaPorPeso(producto);
+  const formatoCantidad = porPeso ? formatearPeso : formatearNumero;
+  const sufijo = sufijoPrecioVenta(producto);
 
   return (
     <Modal
@@ -76,7 +82,7 @@ export default function ModalDetalleProducto({
           </Etiqueta>
           {producto.ofertaActiva ? (
             <Etiqueta variante="advertencia">
-              Oferta: desde {producto.ofertaCantidad} · {producto.ofertaDescuento}%
+              Oferta: desde {formatoCantidad(producto.ofertaCantidad)} · {producto.ofertaDescuento}%
             </Etiqueta>
           ) : null}
           {producto.variantes?.length ? (
@@ -99,15 +105,15 @@ export default function ModalDetalleProducto({
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
               Stock activo
             </p>
-            <p className="mt-1 text-lg font-bold">{formatearNumero(producto.stock)}</p>
+            <p className="mt-1 text-lg font-bold">{formatoCantidad(producto.stock)}</p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
-              almacén {formatearNumero(producto.stockAlmacen || 0)} · mín.{" "}
-              {formatearNumero(producto.stockMinimo)}
+              almacén {formatoCantidad(producto.stockAlmacen || 0)} · mín.{" "}
+              {formatoCantidad(producto.stockMinimo)}
             </p>
           </div>
           <div className="rounded-xl border border-[var(--borde)] p-3">
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
-              Compra
+              Compra{sufijo}
             </p>
             <p className="mt-1 text-sm font-bold">{formatearVes(producto.precioCompraVes)}</p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
@@ -116,7 +122,7 @@ export default function ModalDetalleProducto({
           </div>
           <div className="rounded-xl border border-[var(--borde)] p-3">
             <p className="text-[10px] uppercase tracking-wide text-[var(--texto-suave)]">
-              Venta
+              Venta{sufijo}
             </p>
             <p className="mt-1 text-sm font-bold">{formatearVes(producto.precioVentaVes)}</p>
             <p className="text-[10px] text-[var(--texto-tenue)]">
@@ -157,10 +163,11 @@ export default function ModalDetalleProducto({
                       <td className="font-mono text-[10px] text-[var(--texto-suave)]">
                         {variante.sku}
                       </td>
-                      <td className="text-xs">{formatearNumero(variante.stock)}</td>
-                      <td className="text-xs">{formatearNumero(variante.stockAlmacen || 0)}</td>
+                      <td className="text-xs">{formatoCantidad(variante.stock)}</td>
+                      <td className="text-xs">{formatoCantidad(variante.stockAlmacen || 0)}</td>
                       <td className="text-xs">
                         {formatearVes(precios.ves)}
+                        {sufijo}
                         <span className="block text-[10px] text-[var(--texto-tenue)]">
                           {formatearUsd(precios.usd)}
                         </span>

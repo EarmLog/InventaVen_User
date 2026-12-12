@@ -1,4 +1,4 @@
-import { formatearUsd, formatearVes } from "./formato";
+import { formatearPeso, formatearUsd, formatearVes } from "./formato";
 
 export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir = true } = {}) {
   const baseGravadaVes =
@@ -63,7 +63,8 @@ export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir =
   <div>
     ${(venta.items || []).map((item) => `
       <div>
-        <div><span>${item.cantidad}x Bs ${formatearVes(item.precioUnitarioVes)}</span></div>
+        <div>
+        <div><span>${item.ventaPorPeso ? formatearPeso(item.cantidad) : `${item.cantidad}x`} Bs ${formatearVes(item.precioUnitarioVes)}${item.ventaPorPeso ? "/kg" : ""}</span></div>
         <div class="flex">
           <span>${item.nombre}</span>
           <span class="text-right">${formatearVes(item.totalLineaVes)}</span>

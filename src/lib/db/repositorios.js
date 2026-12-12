@@ -6,6 +6,7 @@ import {
   TIPOS_ERROR_VENTA,
   ORIGENES_DEUDA,
   PORCENTAJE_IVA,
+  UNIDAD_PESO,
 } from "@/lib/utilidades/constantes";
 import {
   generarId,
@@ -120,8 +121,11 @@ function normalizarVariantes(producto, existentes) {
         id: variante.id || generarId(),
         nombre,
         sku,
-        stock: Math.max(0, limpiarNumero(variante.stock, 0)),
-        stockAlmacen: Math.max(0, limpiarNumero(variante.stockAlmacen, 0)),
+        stock: redondear(Math.max(0, limpiarNumero(variante.stock, 0)), 3),
+        stockAlmacen: redondear(
+          Math.max(0, limpiarNumero(variante.stockAlmacen, 0)),
+          3
+        ),
         precioVentaUsd: Math.max(0, limpiarNumero(variante.precioVentaUsd, 0)),
         precioVentaVes: Math.max(0, limpiarNumero(variante.precioVentaVes, 0)),
         activo: variante.activo !== false,
@@ -167,6 +171,7 @@ export async function guardarProducto(datos) {
       }
 
       const tasaUsd = Math.max(0, limpiarNumero(datos.tasaUsd, 0));
+      const ventaPorPeso = Boolean(datos.ventaPorPeso);
       let precioCompraUsd = Math.max(0, limpiarNumero(datos.precioCompraUsd, 0));
       let precioCompraVes = Math.max(0, limpiarNumero(datos.precioCompraVes, 0));
       let precioVentaUsd = Math.max(0, limpiarNumero(datos.precioVentaUsd, 0));
@@ -197,14 +202,17 @@ export async function guardarProducto(datos) {
         nombre,
         descripcion: limpiarTexto(datos.descripcion, 500),
         categoria: limpiarTexto(datos.categoria, 80) || "Otros",
-        tipoEmpaque:
-          datos.tipoEmpaque === "bulto"
+        ventaPorPeso,
+        tipoEmpaque: ventaPorPeso
+          ? "unidad"
+          : datos.tipoEmpaque === "bulto"
             ? "bulto"
             : datos.tipoEmpaque === "empaque"
               ? "empaque"
               : "unidad",
         unidadesPorBulto:
-          datos.tipoEmpaque === "bulto" || datos.tipoEmpaque === "empaque"
+          !ventaPorPeso &&
+          (datos.tipoEmpaque === "bulto" || datos.tipoEmpaque === "empaque")
             ? Math.max(1, Math.round(limpiarNumero(datos.unidadesPorBulto, 1)))
             : 1,
         precioCompraUsd,
@@ -212,14 +220,19 @@ export async function guardarProducto(datos) {
         precioVentaUsd,
         precioVentaVes,
         tasaUsd,
-        stockMinimo: Math.max(0, limpiarNumero(datos.stockMinimo, 0)),
+        stockMinimo: redondear(
+          Math.max(0, limpiarNumero(datos.stockMinimo, 0)),
+          3
+        ),
         activo: datos.activo !== false,
         aplicaIva: datos.aplicaIva !== false,
         visibleTienda: Boolean(datos.visibleTienda),
         imagenRuta: datos.imagenRuta ?? existente?.imagenRuta ?? null,
         imagenToken: datos.imagenToken ?? existente?.imagenToken ?? null,
         ofertaActiva: Boolean(datos.ofertaActiva),
-        ofertaCantidad: Math.max(1, Math.round(limpiarNumero(datos.ofertaCantidad, 1))),
+        ofertaCantidad: ventaPorPeso
+          ? Math.max(0.001, redondear(limpiarNumero(datos.ofertaCantidad, 1), 3))
+          : Math.max(1, Math.round(limpiarNumero(datos.ofertaCantidad, 1))),
         ofertaDescuento: Math.min(
           100,
           Math.max(0, limpiarNumero(datos.ofertaDescuento, 0))
@@ -239,7 +252,7 @@ export async function guardarProducto(datos) {
               variantes.reduce((total, variante) => total + variante.stock, 0),
               3
             )
-          : Math.max(0, limpiarNumero(datos.stock, 0));
+          : redondear(Math.max(0, limpiarNumero(datos.stock, 0)), 3);
       productoBase.stockAlmacen =
         variantes.length > 0
           ? redondear(
@@ -249,9 +262,12 @@ export async function guardarProducto(datos) {
               ),
               3
             )
-          : Math.max(
-              0,
-              limpiarNumero(datos.stockAlmacen, existente?.stockAlmacen ?? 0)
+          : redondear(
+              Math.max(
+                0,
+                limpiarNumero(datos.stockAlmacen, existente?.stockAlmacen ?? 0)
+              ),
+              3
             );
 
       await db.productos.put(productoBase);
@@ -709,10 +725,11 @@ export async function registrarVenta({
         if (!producto || producto.activo === false) {
           throw new Error("Uno de los productos ya no está disponible.");
         }
-        const cantidad = Number(item.cantidad);
-        if (!Number.isFinite(cantidad) || cantidad <= 0) {
+        const cantidadBruta = Number(item.cantidad);
+        if (!Number.isFinite(cantidadBruta) || cantidadBruta <= 0) {
           throw new Error("La cantidad de un producto no es válida.");
         }
+        const cantidad = redondear(cantidadBruta, 3);
         const variante = item.varianteId
           ? (producto.variantes || []).find(
               (registro) => registro.id === item.varianteId
@@ -725,7 +742,7 @@ export async function registrarVenta({
           throw new Error("Debes seleccionar una variante del producto.");
         }
         const stockDisponible = Number(variante ? variante.stock : producto.stock) || 0;
-        if (cantidad > stockDisponible) {
+        if (cantidad > stockDisponible + 0.0001) {
           throw new Error(
             `Stock insuficiente de "${producto.nombre}". Disponible: ${stockDisponible}.`
           );
@@ -762,6 +779,8 @@ export async function registrarVenta({
           variante: variante?.nombre || null,
           sku: variante?.sku || producto.sku,
           categoria: producto.categoria || "Otros",
+          ventaPorPeso: Boolean(producto.ventaPorPeso),
+          unidadVenta: producto.ventaPorPeso ? UNIDAD_PESO : "unidad",
           tipoEmpaque: producto.tipoEmpaque,
           unidadesPorBulto: producto.unidadesPorBulto,
           cantidad,

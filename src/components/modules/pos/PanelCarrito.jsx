@@ -10,7 +10,15 @@ import {
 import Boton from "@/components/ui/Boton";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
-import { formatearNumero, formatearPorcentaje, formatearUsd, formatearVes } from "@/lib/utilidades/formato";
+import {
+  formatearNumero,
+  formatearPeso,
+  formatearPorcentaje,
+  formatearUsd,
+  formatearVes,
+  redondear,
+} from "@/lib/utilidades/formato";
+import { sufijoPrecioVenta } from "@/lib/utilidades/precios";
 
 export default function PanelCarrito({
   lineas,
@@ -22,7 +30,10 @@ export default function PanelCarrito({
   mostrarCerrar = false,
   onCerrar,
 }) {
-  const cantidadItems = lineas.reduce((total, linea) => total + linea.cantidad, 0);
+  const cantidadItems = lineas.reduce(
+    (total, linea) => total + (linea.ventaPorPeso ? 1 : linea.cantidad),
+    0
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -90,18 +101,18 @@ export default function PanelCarrito({
                     <button
                       type="button"
                       className="px-2 py-1.5 text-[var(--texto-suave)] hover:text-[var(--texto)]"
-                      onClick={() => onCambiarCantidad(linea.clave, linea.cantidad - 1)}
+                      onClick={() => onCambiarCantidad(linea.clave, redondear(linea.cantidad - (linea.ventaPorPeso ? 0.1 : 1), 3))}
                       aria-label="Disminuir"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
                     <span className="min-w-8 px-1 text-center text-xs font-bold">
-                      {formatearNumero(linea.cantidad)}
+                      {linea.ventaPorPeso ? formatearPeso(linea.cantidad) : formatearNumero(linea.cantidad)}
                     </span>
                     <button
                       type="button"
                       className="px-2 py-1.5 text-[var(--texto-suave)] hover:text-[var(--texto)]"
-                      onClick={() => onCambiarCantidad(linea.clave, linea.cantidad + 1)}
+                      onClick={() => onCambiarCantidad(linea.clave, redondear(linea.cantidad + (linea.ventaPorPeso ? 0.1 : 1), 3))}
                       aria-label="Aumentar"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -117,7 +128,8 @@ export default function PanelCarrito({
 
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
                   <span className="text-[10px] text-[var(--texto-tenue)]">
-                    {formatearVes(linea.precioVes)} c/u
+                    {formatearVes(linea.precioVes)}
+                    {sufijoPrecioVenta(linea)}
                   </span>
                   {linea.descuentoPct > 0 ? (
                     <Etiqueta variante="advertencia">
