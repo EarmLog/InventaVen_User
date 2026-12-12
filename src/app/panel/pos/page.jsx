@@ -497,8 +497,8 @@ export default function PaginaPOS() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_390px]">
         <div className="min-w-0 space-y-3">
           <Tarjeta className="p-3">
-            <div className="grid gap-2 sm:grid-cols-[1.5fr_1fr_auto]">
-              <div>
+            <div className="space-y-2.5">
+              <div className="grid gap-2 sm:grid-cols-[1.6fr_1fr]">
                 <Entrada
                   value={busqueda}
                   onChange={(evento) => setBusqueda(evento.target.value)}
@@ -506,48 +506,58 @@ export default function PaginaPOS() {
                   placeholder="Buscar o escanear código, SKU o variante..."
                   autoFocus
                 />
+                <Selector
+                  value={categoria}
+                  onChange={(evento) => setCategoria(evento.target.value)}
+                >
+                  <option value="todas">Todas las categorías</option>
+                  {categorias.map((registro) => (
+                    <option key={registro} value={registro}>
+                      {registro}
+                    </option>
+                  ))}
+                </Selector>
               </div>
-              <Selector
-                value={categoria}
-                onChange={(evento) => setCategoria(evento.target.value)}
-              >
-                <option value="todas">Todas las categorías</option>
-                {categorias.map((registro) => (
-                  <option key={registro} value={registro}>
-                    {registro}
-                  </option>
-                ))}
-              </Selector>
-              <AsistenteVozPOS
-                productos={activos}
-                ivaActivo={ivaActivo}
-                porcentajeIva={PORCENTAJE_IVA}
-                onConfirmSale={alConfirmarVentaPorVoz}
-              />
-              <Boton
-                variante="secundario"
-                onClick={() => setEscanerAbierto(true)}
-                title="Escanear con cámara"
-              >
-                <Camera className="h-4 w-4" />
-                <span className="hidden sm:inline">Escanear</span>
-              </Boton>
-              <Boton
-                variante="secundario"
-                onClick={() => setTicketAbierto(true)}
-                title="Escanear ticket físico"
-              >
-                <FileSearch className="h-4 w-4 text-[var(--primario)]" />
-                <span className="hidden sm:inline">Ticket</span>
-              </Boton>
-              <Boton
-                variante="secundario"
-                onClick={() => setQrAbierto(true)}
-                title="Conectar escáner móvil (QR)"
-              >
-                <QrCode className="h-4 w-4 text-[var(--primario)]" />
-                <span className="hidden sm:inline">Móvil QR</span>
-              </Boton>
+              <div className="flex flex-wrap items-center gap-1.5 sm:grid sm:grid-cols-4 sm:gap-2">
+                <div className="w-full sm:w-auto [&>button]:w-full">
+                  <AsistenteVozPOS
+                    productos={activos}
+                    ivaActivo={ivaActivo}
+                    porcentajeIva={PORCENTAJE_IVA}
+                    onConfirmSale={alConfirmarVentaPorVoz}
+                  />
+                </div>
+                <Boton
+                  variante="secundario"
+                  onClick={() => setEscanerAbierto(true)}
+                  title="Escanear con cámara"
+                  className="flex-1 sm:flex-none"
+                  tamano="sm"
+                >
+                  <Camera className="h-4 w-4" />
+                  <span>Cámara</span>
+                </Boton>
+                <Boton
+                  variante="secundario"
+                  onClick={() => setTicketAbierto(true)}
+                  title="Escanear ticket físico"
+                  className="flex-1 sm:flex-none"
+                  tamano="sm"
+                >
+                  <FileSearch className="h-4 w-4 text-[var(--primario)]" />
+                  <span>Ticket</span>
+                </Boton>
+                <Boton
+                  variante="secundario"
+                  onClick={() => setQrAbierto(true)}
+                  title="Conectar escáner móvil (QR)"
+                  className="flex-1 sm:flex-none"
+                  tamano="sm"
+                >
+                  <QrCode className="h-4 w-4 text-[var(--primario)]" />
+                  <span>QR Móvil</span>
+                </Boton>
+              </div>
             </div>
           </Tarjeta>
 

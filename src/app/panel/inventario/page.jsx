@@ -831,153 +831,90 @@ function ContenidoInventario() {
             </div>
           </Tarjeta>
 
-          <div className="space-y-2 md:hidden">
+          <div className="grid grid-cols-2 gap-2.5 md:hidden">
             {filtrados.map((producto) => {
-              const ganancia = calcularGanancia(
-                producto.precioCompraUsd,
-                producto.precioVentaUsd,
-                producto.tasaUsd,
-                producto.precioCompraVes,
-                producto.precioVentaVes
-              );
               const bajoStock =
                 stockDe(producto) <= Number(producto.stockMinimo || 0);
               const stockMostrado = stockDe(producto);
-              const stockOtro = esAlmacen
-                ? Number(producto.stock || 0)
-                : Number(producto.stockAlmacen || 0);
               return (
-                <Tarjeta key={producto.id} className="p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-start gap-2.5">
+                <div
+                  key={producto.id}
+                  className="flex flex-col justify-between rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] p-3 shadow-sm transition hover:border-[var(--primario)]/50"
+                >
+                  <div>
+                    <div className="flex items-start gap-2">
                       {producto.imagenToken && `/api/imagenes/ver/${producto.imagenToken}` ? (
                         <img
-                          src={producto.imagenToken && `/api/imagenes/ver/${producto.imagenToken}`}
+                          src={`/api/imagenes/ver/${producto.imagenToken}`}
                           alt={`Foto de ${producto.nombre}`}
-                          className="h-11 w-11 shrink-0 rounded-xl border border-[var(--borde)] object-cover"
+                          className="h-10 w-10 shrink-0 rounded-xl border border-[var(--borde)] object-cover"
                         />
                       ) : (
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--primario-suave)] text-[var(--primario-fuerte)]">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primario-suave)] text-[var(--primario-fuerte)]">
                           <Boxes className="h-4 w-4" />
                         </span>
                       )}
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{producto.nombre}</p>
-                        <p className="font-mono text-[10px] text-[var(--texto-suave)]">
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-xs font-bold leading-snug">
+                          {producto.nombre}
+                        </p>
+                        <p className="font-mono text-[9px] text-[var(--texto-tenue)]">
                           {producto.sku}
                         </p>
-                        {producto.variantes?.length ? (
-                          <p className="mt-0.5 truncate text-[10px] text-[var(--texto-suave)]">
-                            {resumenVariantes(producto)}
-                          </p>
-                        ) : null}
                       </div>
                     </div>
-                    <div className="flex shrink-0 gap-1">
+
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      <Etiqueta variante={bajoStock ? "peligro" : "neutra"}>
+                        {esVentaPorPeso(producto)
+                          ? formatearPeso(stockMostrado)
+                          : `${formatearNumero(stockMostrado)} ${producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}`}
+                      </Etiqueta>
+                      <Etiqueta variante="info">{etiquetaEmpaque(producto)}</Etiqueta>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-1 border-t border-[var(--borde)] pt-2">
+                    <div>
+                      <p className="text-xs font-bold text-[var(--texto)]">
+                        {formatearVes(producto.precioVentaVes)}
+                        {sufijoPrecioVenta(producto)}
+                      </p>
+                      <p className="text-[9px] text-[var(--texto-tenue)]">
+                        {formatearUsd(producto.precioVentaUsd)}
+                      </p>
+                    </div>
+                    <div className="flex gap-0.5">
                       <Boton
                         variante="fantasma"
                         tamano="icono"
+                        className="h-7 w-7"
                         onClick={() => setProductoDetalle(producto)}
-                        title="Ver"
+                        title="Ver detalle"
                       >
-                        <Eye className="h-4 w-4" />
+                        <Eye className="h-3.5 w-3.5" />
                       </Boton>
                       <Boton
                         variante="fantasma"
                         tamano="icono"
+                        className="h-7 w-7"
                         onClick={() => abrirEditar(producto)}
                         title="Editar"
                       >
-                        <Pencil className="h-4 w-4" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </Boton>
-                    </div>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <Etiqueta variante={bajoStock ? "peligro" : "neutra"}>
-                      {esVentaPorPeso(producto)
-                        ? formatearPeso(stockMostrado)
-                        : `${formatearNumero(stockMostrado)} ${producto.tipoEmpaque === "bulto" ? "bultos" : "uds."}`}
-                    </Etiqueta>
-                    <Etiqueta variante="neutra">
-                      {esAlmacen ? "activo" : "almacén"}: {esVentaPorPeso(producto) ? formatearPeso(stockOtro) : formatearNumero(stockOtro)}
-                    </Etiqueta>
-                    <Etiqueta variante="info">{etiquetaEmpaque(producto)}</Etiqueta>
-                    {producto.visibleTienda ? (
-                      <Etiqueta variante="exito">En tienda</Etiqueta>
-                    ) : null}
-                    {producto.ofertaActiva ? (
-                      <Etiqueta variante="advertencia">
-                        -{formatearPorcentaje(producto.ofertaDescuento)} desde{" "}
-                        {esVentaPorPeso(producto) ? formatearPeso(producto.ofertaCantidad) : formatearNumero(producto.ofertaCantidad)}
-                      </Etiqueta>
-                    ) : null}
-                    {producto.variantes?.length ? (
-                      <Etiqueta variante="neutra">{producto.variantes.length} variantes</Etiqueta>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-lg bg-[var(--superficie-2)] py-1.5">
-                      <p className="text-[9px] uppercase text-[var(--texto-tenue)]">Compra{sufijoPrecioVenta(producto)}</p>
-                      <p className="text-[11px] font-semibold">{formatearVes(producto.precioCompraVes)}</p>
-                    </div>
-                    <div className="rounded-lg bg-[var(--superficie-2)] py-1.5">
-                      <p className="text-[9px] uppercase text-[var(--texto-tenue)]">Venta{sufijoPrecioVenta(producto)}</p>
-                      <p className="text-[11px] font-semibold">{formatearVes(producto.precioVentaVes)}</p>
-                    </div>
-                    <div className="rounded-lg bg-[var(--primario-suave)] py-1.5">
-                      <p className="text-[9px] uppercase text-[var(--primario-fuerte)]/70">Ganancia</p>
-                      <p className="text-[11px] font-semibold text-[var(--primario-fuerte)]">
-                        {formatearVes(ganancia.gananciaVes)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <p className="text-[10px] text-[var(--texto-tenue)]">
-                      Ref. {formatearUsd(producto.precioVentaUsd)}
-                    </p>
-                    <div className="flex gap-1">
                       <Boton
-                        variante="exitoSuave"
-                        tamano="sm"
+                        variante="fantasma"
+                        tamano="icono"
+                        className="h-7 w-7"
                         onClick={() => abrirRenovar(producto)}
+                        title="Renovar stock"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Renovar
-                      </Boton>
-                      <Boton
-                        variante="secundario"
-                        tamano="icono"
-                        onClick={() => solicitarPasarTodo(producto)}
-                        title={esAlmacen ? "Pasar todo a activo" : "Pasar todo a almacén"}
-                      >
-                        {esAlmacen ? (
-                          <ArchiveRestore className="h-4 w-4" />
-                        ) : (
-                          <Archive className="h-4 w-4" />
-                        )}
-                      </Boton>
-                      <Boton
-                        variante="secundario"
-                        tamano="icono"
-                        onClick={() => abrirTraslado(producto)}
-                        title="Pasar unidades indicadas"
-                      >
-                        <ArrowLeftRight className="h-4 w-4" />
-                      </Boton>
-                      <Boton
-                        variante="peligroSuave"
-                        tamano="icono"
-                        onClick={() => setProductoEliminar(producto)}
-                        title="Eliminar"
-                      >
-                        <Trash2 className="h-4 w-4" />
+                        <RefreshCw className="h-3.5 w-3.5 text-[var(--primario)]" />
                       </Boton>
                     </div>
                   </div>
-                </Tarjeta>
+                </div>
               );
             })}
           </div>
