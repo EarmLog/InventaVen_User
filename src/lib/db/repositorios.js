@@ -37,6 +37,8 @@ function validarBaseDatos() {
   return db;
 }
 
+const METODOS_CON_CARGO_PUNTO = new Set(["tarjeta", "biopago"]);
+
 function normalizarSku(valor) {
   return String(valor || "")
     .trim()
@@ -675,12 +677,15 @@ export async function registrarVenta({
   cliente = null,
   esCredito = false,
   origenCredito = "fiado",
+  pagos = [],
 }) {
   validarBaseDatos();
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error("Agrega al menos un producto a la venta.");
   }
-  const tipoValido = TIPOS_PAGO.some((tipo) => tipo.valor === tipoPago)
+  const tipoValido = TIPOS_PAGO.some(
+    (tipo) => tipo.valor === tipoPago && tipo.valor !== "mixto"
+  )
     ? tipoPago
     : "efectivo";
   const esDeuda = esCredito || tipoValido === "deuda";
@@ -862,18 +867,135 @@ export async function registrarVenta({
         itemsVenta.reduce((total, item) => total + item.costoTotalUsd, 0)
       );
       const gananciaUsd = redondear(baseUsd - costoTotalUsd);
-      const aplicaCargoPunto =
-        !esDeuda && (tipoValido === "tarjeta" || tipoValido === "biopago");
-      const cargoPuntoPct = aplicaCargoPunto
-        ? cargoPuntoPorcentajeConfigurado
-        : 0;
-      const cargoPuntoVes = redondear((totalVes * cargoPuntoPct) / 100);
-      const cargoPuntoUsd =
-        tasa > 0 ? redondear(cargoPuntoVes / tasa) : 0;
+
+      const entradaPagos =
+        !esDeuda && Array.isArray(pagos)
+          ? pagos.filter((pago) => pago && Number(pago.monto) >= 0)
+          : [];
+
+      let pagosVenta = [];
+      let vueltoPagosVes = 0;
+
+      if (esDeuda) {
+        pagosVenta = [];
+      } else if (entradaPagos.length > 0) {
+        pagosVenta = entradaPagos
+          .map((pago) => {
+            const metodo = TIPOS_PAGO.some(
+              (tipo) => tipo.valor === pago.metodo && tipo.valor !== "mixto"
+            )
+              ? pago.metodo
+              : "efectivo";
+            const moneda = pago.moneda === "USD" ? "USD" : "VES";
+            const monto = Math.max(0, Number(pago.monto) || 0);
+            const montoVes =
+              moneda === "USD" ? redondear(monto * tasa) : redondear(monto);
+            const montoUsd =
+              moneda === "USD"
+                ? redondear(monto)
+                : tasa > 0
+                  ? redondear(monto / tasa)
+                  : 0;
+            const aplicaCargo = METODOS_CON_CARGO_PUNTO.has(metodo);
+            const cargoPuntoPct = aplicaCargo
+              ? cargoPuntoPorcentajeConfigurado
+              : 0;
+            const cargoPuntoVes = redondear((montoVes * cargoPuntoPct) / 100);
+            const cargoPuntoUsd =
+              tasa > 0 ? redondear(cargoPuntoVes / tasa) : 0;
+            return {
+              metodo,
+              moneda,
+              monto,
+              montoVes,
+              montoUsd,
+              cargoPuntoPct,
+              cargoPuntoVes,
+              cargoPuntoUsd,
+              totalCobradoVes: redondear(montoVes + cargoPuntoVes),
+              totalCobradoUsd: redondear(montoUsd + cargoPuntoUsd),
+            };
+          })
+          .filter((pago) => pago.montoVes > 0 || pago.montoUsd > 0);
+
+        const asignadoVes = redondear(
+          pagosVenta.reduce((total, pago) => total + pago.montoVes, 0)
+        );
+        const diferenciaVes = redondear(asignadoVes - totalVes);
+        const hayEfectivo = pagosVenta.some(
+          (pago) => pago.metodo === "efectivo"
+        );
+        if (diferenciaVes < -0.02) {
+          throw new Error(
+            `Faltan ${Math.abs(diferenciaVes).toFixed(2)} Bs por cubrir en el pago.`
+          );
+        }
+        if (diferenciaVes > 0.02 && !hayEfectivo) {
+          throw new Error(
+            "El monto asignado supera el total y solo se puede dar vuelto en efectivo."
+          );
+        }
+        vueltoPagosVes = diferenciaVes > 0 ? diferenciaVes : 0;
+      } else {
+        const metodo = tipoValido;
+        const aplicaCargo = METODOS_CON_CARGO_PUNTO.has(metodo);
+        const cargoPuntoPct = aplicaCargo
+          ? cargoPuntoPorcentajeConfigurado
+          : 0;
+        const cargoPuntoVes = redondear((totalVes * cargoPuntoPct) / 100);
+        const cargoPuntoUsd =
+          tasa > 0 ? redondear(cargoPuntoVes / tasa) : 0;
+        pagosVenta = [
+          {
+            metodo,
+            moneda: "VES",
+            monto: redondear(totalVes),
+            montoVes: totalVes,
+            montoUsd: totalUsd,
+            cargoPuntoPct,
+            cargoPuntoVes,
+            cargoPuntoUsd,
+            totalCobradoVes: redondear(totalVes + cargoPuntoVes),
+            totalCobradoUsd: redondear(totalUsd + cargoPuntoUsd),
+          },
+        ];
+      }
+
+      const cargoPuntoVes = redondear(
+        pagosVenta.reduce((total, pago) => total + pago.cargoPuntoVes, 0)
+      );
+      const cargoPuntoUsd = redondear(
+        pagosVenta.reduce((total, pago) => total + pago.cargoPuntoUsd, 0)
+      );
+      const cargoPuntoPct = cargoPuntoVes > 0 ? cargoPuntoPorcentajeConfigurado : 0;
       const totalCobradoVes = redondear(totalVes + cargoPuntoVes);
       const totalCobradoUsd = redondear(totalUsd + cargoPuntoUsd);
       const gananciaNetaUsd = redondear(gananciaUsd - cargoPuntoUsd);
       const gananciaNetaVes = redondear(gananciaNetaUsd * tasa);
+
+      const montoRecibidoBruto = Math.max(0, Number(montoRecibidoVes) || 0);
+      let montoRecibidoFinalVes = 0;
+      let vueltoVes = 0;
+      if (!esDeuda) {
+        if (entradaPagos.length > 0) {
+          vueltoVes = vueltoPagosVes;
+          montoRecibidoFinalVes = redondear(totalCobradoVes + vueltoVes);
+        } else {
+          montoRecibidoFinalVes =
+            montoRecibidoBruto > 0 ? montoRecibidoBruto : totalCobradoVes;
+          vueltoVes = Math.max(
+            0,
+            redondear(montoRecibidoFinalVes - totalCobradoVes)
+          );
+        }
+      }
+
+      const metodosUnicos = [...new Set(pagosVenta.map((pago) => pago.metodo))];
+      const tipoPagoFinal = esDeuda
+        ? "deuda"
+        : pagosVenta.length > 1 || metodosUnicos.length > 1
+          ? "mixto"
+          : pagosVenta[0]?.metodo || tipoValido;
 
       const venta = {
         id: ventaId,
@@ -881,7 +1003,8 @@ export async function registrarVenta({
         numeroFactura: `FAC-${secuenciaFactura.codigo}`,
         fecha: ahora,
         estado: "completada",
-        tipoPago: tipoValido,
+        tipoPago: tipoPagoFinal,
+        pagos: pagosVenta,
         clienteNombre: limpiarTexto(clienteNombre, 160),
         clienteDocumento: limpiarTexto(clienteDocumento, 40),
         notas: limpiarTexto(notas, 500),
@@ -911,15 +1034,8 @@ export async function registrarVenta({
         gananciaNetaUsd,
         gananciaNetaVes,
         tasaUsd: tasa,
-        montoRecibidoVes: esDeuda
-          ? 0
-          : Math.max(0, Number(montoRecibidoVes) || 0),
-        vueltoVes: esDeuda
-          ? 0
-          : Math.max(
-              0,
-              redondear((Number(montoRecibidoVes) || 0) - totalCobradoVes)
-            ),
+        montoRecibidoVes: esDeuda ? 0 : montoRecibidoFinalVes,
+        vueltoVes: esDeuda ? 0 : vueltoVes,
         esCredito: esDeuda,
         origenCredito: esDeuda ? origenValido : null,
         clienteId: idClienteDeuda,

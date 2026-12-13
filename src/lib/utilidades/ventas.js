@@ -1,6 +1,101 @@
-import { TIPOS_ERROR_VENTA } from "./constantes";
-import { redondear } from "./formato";
+import { TIPOS_ERROR_VENTA, TIPOS_PAGO } from "./constantes";
+import { formatearUsd, formatearVes, redondear } from "./formato";
 import { calcularIvaLinea, resumirIvaLineas } from "./iva";
+
+export function etiquetaMetodoPago(valor) {
+  return (
+    TIPOS_PAGO.find((tipo) => tipo.valor === valor)?.etiqueta ||
+    valor ||
+    "Efectivo"
+  );
+}
+
+// Devuelve el desglose de pagos de una venta. Las ventas históricas (sin
+// campo `pagos`) se resuelven como un único tramo para no romper reportes.
+export function pagosDeVenta(venta) {
+  if (!venta) return [];
+  const pagos = Array.isArray(venta.pagos) ? venta.pagos : [];
+  const normalizados = pagos
+    .map((pago) => {
+      const metodo = TIPOS_PAGO.some(
+        (tipo) => tipo.valor === pago?.metodo && tipo.valor !== "mixto"
+      )
+        ? pago.metodo
+        : "efectivo";
+      const cargoPuntoVes = Number(pago?.cargoPuntoVes) || 0;
+      const cargoPuntoUsd = Number(pago?.cargoPuntoUsd) || 0;
+      const montoVes = Number(pago?.montoVes) || 0;
+      const montoUsd = Number(pago?.montoUsd) || 0;
+      return {
+        metodo,
+        moneda: pago?.moneda === "USD" ? "USD" : "VES",
+        monto: Number(pago?.monto) || 0,
+        montoVes,
+        montoUsd,
+        cargoPuntoPct: Number(pago?.cargoPuntoPct) || 0,
+        cargoPuntoVes,
+        cargoPuntoUsd,
+        totalCobradoVes: redondear(
+          Number(pago?.totalCobradoVes) || montoVes + cargoPuntoVes
+        ),
+        totalCobradoUsd: redondear(
+          Number(pago?.totalCobradoUsd) || montoUsd + cargoPuntoUsd
+        ),
+      };
+    })
+    .filter((pago) => pago.montoVes > 0 || pago.montoUsd > 0);
+  if (normalizados.length) return normalizados;
+
+  const cargoPuntoVes = Number(venta.cargoPuntoVes) || 0;
+  const cargoPuntoUsd = Number(venta.cargoPuntoUsd) || 0;
+  const totalCobradoVes =
+    Number(venta.totalCobradoVes) || (Number(venta.totalVes) || 0) + cargoPuntoVes;
+  const totalCobradoUsd =
+    Number(venta.totalCobradoUsd) || (Number(venta.totalUsd) || 0) + cargoPuntoUsd;
+  const montoVes = redondear(totalCobradoVes - cargoPuntoVes);
+  const montoUsd = redondear(totalCobradoUsd - cargoPuntoUsd);
+  if (totalCobradoVes <= 0 && totalCobradoUsd <= 0) return [];
+  const metodo =
+    venta.esCredito || venta.tipoPago === "deuda"
+      ? "deuda"
+      : TIPOS_PAGO.some((tipo) => tipo.valor === venta.tipoPago)
+        ? venta.tipoPago
+        : "efectivo";
+  return [
+    {
+      metodo,
+      moneda: "VES",
+      monto: montoVes,
+      montoVes,
+      montoUsd,
+      cargoPuntoPct: Number(venta.cargoPuntoPct) || 0,
+      cargoPuntoVes,
+      cargoPuntoUsd,
+      totalCobradoVes,
+      totalCobradoUsd,
+    },
+  ];
+}
+
+export function desglosePagosTexto(venta, { incluirCargo = false } = {}) {
+  const pagos = pagosDeVenta(venta);
+  if (!pagos.length) return "";
+  return pagos
+    .map((pago) => {
+      if (pago.moneda === "USD") {
+        const monto = incluirCargo
+          ? pago.montoUsd + pago.cargoPuntoUsd
+          : pago.montoUsd;
+        return `${etiquetaMetodoPago(pago.metodo)} ${formatearUsd(monto)}`;
+      }
+      const monto = incluirCargo
+        ? pago.montoVes + pago.cargoPuntoVes
+        : pago.montoVes;
+      return `${etiquetaMetodoPago(pago.metodo)} ${formatearVes(monto)}`;
+    })
+    .join(" + ");
+}
+
 
 export function esVentaEnAnalisis(venta) {
   return (
@@ -74,10 +169,21 @@ export function recalcularTotalesVenta(items, venta) {
 
   const esCredito = Boolean(venta?.esCredito);
   const tipoPago = venta?.tipoPago;
+  const tieneDesglose =
+    Array.isArray(venta?.pagos) && venta.pagos.length > 0;
+  const totalVesAnterior = Number(venta?.totalVes) || 0;
+  const cargoPuntoVesAnterior = Number(venta?.cargoPuntoVes) || 0;
   const aplicaCargoPunto =
     !esCredito && (tipoPago === "tarjeta" || tipoPago === "biopago");
-  const cargoPuntoPct = aplicaCargoPunto ? Number(venta?.cargoPuntoPct) || 0 : 0;
-  const cargoPuntoVes = redondear((totalVes * cargoPuntoPct) / 100);
+  const cargoPuntoPct =
+    aplicaCargoPunto || tieneDesglose ? Number(venta?.cargoPuntoPct) || 0 : 0;
+  const cargoPuntoVes = tieneDesglose
+    ? totalVesAnterior > 0
+      ? redondear((cargoPuntoVesAnterior * totalVes) / totalVesAnterior)
+      : 0
+    : aplicaCargoPunto
+      ? redondear((totalVes * cargoPuntoPct) / 100)
+      : 0;
   const tasaUsd = Number(venta?.tasaUsd) || 0;
   const cargoPuntoUsd =
     tasaUsd > 0 ? redondear(cargoPuntoVes / tasaUsd) : 0;

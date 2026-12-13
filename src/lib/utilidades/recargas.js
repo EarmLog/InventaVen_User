@@ -32,7 +32,7 @@ export const MONTOS_RECARGA_INICIALES = {
 };
 
 export const METODOS_PAGO_RECARGA = TIPOS_PAGO.filter(
-  (tipo) => tipo.valor !== "deuda"
+  (tipo) => !tipo.oculto
 );
 
 export const MONTES_ACCESO_RAPIDO_RECARGA = [...MONTOS_BASE_RECARGA];

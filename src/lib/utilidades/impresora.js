@@ -1,4 +1,5 @@
 import { formatearPeso, formatearUsd, formatearVes } from "./formato";
+import { etiquetaMetodoPago, pagosDeVenta } from "./ventas";
 
 export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir = true } = {}) {
   const baseGravadaVes =
@@ -7,6 +8,13 @@ export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir =
   const baseExentaVes =
     venta.baseExentaVes ??
     (Number(venta.ivaVes) > 0 ? 0 : Number(venta.baseVes) || 0);
+  const lineasPago = pagosDeVenta(venta)
+    .map(
+      (pago) =>
+        `<div class="flex"><span>PAGO ${etiquetaMetodoPago(pago.metodo)}:</span><span class="text-right">${formatearVes(pago.totalCobradoVes)}</span></div>`
+    )
+    .join("");
+  const cambioVes = Number(venta.vueltoVes) || 0;
   const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -95,13 +103,10 @@ export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir =
       <span>TOTAL:</span>
       <span class="text-right">${formatearVes(venta.totalCobradoVes ?? venta.totalVes)}</span>
     </div>
-    <div class="flex">
-      <span>PAGO (${venta.tipoPago}):</span>
-      <span class="text-right">${formatearVes(venta.totalCobradoVes ?? venta.totalVes)}</span>
-    </div>
+    ${lineasPago}
     <div class="flex">
       <span>CAMBIO:</span>
-      <span class="text-right">${formatearVes(0)}</span>
+      <span class="text-right">${formatearVes(cambioVes)}</span>
     </div>
     <div class="flex">
       <span>CANTIDAD:</span>

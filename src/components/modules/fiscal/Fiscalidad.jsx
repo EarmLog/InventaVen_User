@@ -638,6 +638,36 @@ export default function Fiscalidad() {
             </p>
           </div>
         </div>
+        {cierre.porMetodo?.length ? (
+          <div className="border-t border-[var(--borde)] px-4 py-3">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+              Cobros por método
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {cierre.porMetodo.map((metodo) => (
+                <div
+                  key={metodo.metodo}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">{metodo.etiqueta}</p>
+                    <p className="text-[10px] text-[var(--texto-tenue)]">
+                      {metodo.cantidad} cobro(s)
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-bold">
+                      {formatearVes(metodo.cobradoVes)}
+                    </p>
+                    <p className="text-[10px] text-[var(--texto-tenue)]">
+                      {formatearUsd(metodo.cobradoUsd)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="border-t border-[var(--borde)] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold text-[var(--texto-suave)]">

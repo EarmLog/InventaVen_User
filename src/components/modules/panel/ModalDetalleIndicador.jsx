@@ -30,6 +30,10 @@ import {
 } from "@/lib/utilidades/analisis";
 import { TIPOS_PAGO } from "@/lib/utilidades/constantes";
 import {
+  etiquetaMetodoPago,
+  pagosDeVenta,
+} from "@/lib/utilidades/ventas";
+import {
   formatearFechaHora,
   formatearNumero,
   formatearPorcentaje,
@@ -263,23 +267,31 @@ export default function ModalDetalleIndicador({
     () => [...ventas].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)),
     [ventas]
   );
-  const pagos = useMemo(
-    () =>
-      TIPOS_PAGO.map((tipoPago) => {
-        const filtradas = ventas.filter((venta) => venta.tipoPago === tipoPago.valor);
-        return {
-          nombre: tipoPago.etiqueta,
-          totalUsd: redondear(
-            filtradas.reduce((total, venta) => total + Number(venta.totalUsd || 0), 0)
-          ),
-          totalVes: redondear(
-            filtradas.reduce((total, venta) => total + Number(venta.totalVes || 0), 0)
-          ),
-          cantidad: filtradas.length,
+  const pagos = useMemo(() => {
+    const mapa = new Map();
+    ventas.forEach((venta) => {
+      if (venta.esCredito || venta.deudaId) return;
+      for (const pago of pagosDeVenta(venta)) {
+        const actual = mapa.get(pago.metodo) || {
+          nombre: etiquetaMetodoPago(pago.metodo),
+          totalUsd: 0,
+          totalVes: 0,
+          cantidad: 0,
         };
-      }).filter((registro) => registro.totalUsd > 0 || registro.totalVes > 0),
-    [ventas]
-  );
+        actual.totalVes += Number(pago.totalCobradoVes) || 0;
+        actual.totalUsd += Number(pago.totalCobradoUsd) || 0;
+        actual.cantidad += 1;
+        mapa.set(pago.metodo, actual);
+      }
+    });
+    return [...mapa.values()]
+      .map((registro) => ({
+        ...registro,
+        totalUsd: redondear(registro.totalUsd),
+        totalVes: redondear(registro.totalVes),
+      }))
+      .filter((registro) => registro.totalUsd > 0 || registro.totalVes > 0);
+  }, [ventas]);
   const rankingGanancia = useMemo(
     () => rankingProductos(ventas, "ganancia", "VES").slice(0, 6),
     [ventas]

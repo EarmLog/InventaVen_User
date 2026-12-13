@@ -1,5 +1,6 @@
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "./constantes";
 import { redondear } from "./formato";
+import { etiquetaMetodoPago, pagosDeVenta } from "./ventas";
 
 export function fechaLocalISO(fecha = new Date()) {
   const anio = fecha.getFullYear();
@@ -97,6 +98,22 @@ export function calcularCierreCaja({
   let gananciaUsd = 0;
   let facturadoVes = 0;
   let facturadoUsd = 0;
+  const metodosMap = new Map();
+
+  function acumularMetodo(metodo, montoVes, montoUsd) {
+    const clave = metodo || "efectivo";
+    const actual = metodosMap.get(clave) || {
+      metodo: clave,
+      etiqueta: etiquetaMetodoPago(clave),
+      cobradoVes: 0,
+      cobradoUsd: 0,
+      cantidad: 0,
+    };
+    actual.cobradoVes += Number(montoVes) || 0;
+    actual.cobradoUsd += Number(montoUsd) || 0;
+    actual.cantidad += 1;
+    metodosMap.set(clave, actual);
+  }
 
   for (const venta of ventasPeriodo) {
     facturadoVes += Number(venta.totalVes) || 0;
@@ -113,12 +130,16 @@ export function calcularCierreCaja({
     if (!esCredito) {
       cobradoVes += Number(venta.totalCobradoVes ?? venta.totalVes) || 0;
       cobradoUsd += Number(venta.totalCobradoUsd ?? venta.totalUsd) || 0;
+      for (const pago of pagosDeVenta(venta)) {
+        acumularMetodo(pago.metodo, pago.totalCobradoVes, pago.totalCobradoUsd);
+      }
     }
   }
 
   for (const abono of abonosPeriodo) {
     cobradoVes += Number(abono.montoVes) || 0;
     cobradoUsd += Number(abono.montoUsd) || 0;
+    acumularMetodo(abono.metodoPago, abono.montoVes, abono.montoUsd);
   }
 
   let ivaCreditoVes = 0;
@@ -168,6 +189,14 @@ export function calcularCierreCaja({
     reservasDetalle.reduce((total, reserva) => total + reserva.montoUsd, 0)
   );
 
+  const porMetodo = [...metodosMap.values()]
+    .map((registro) => ({
+      ...registro,
+      cobradoVes: redondear(registro.cobradoVes),
+      cobradoUsd: redondear(registro.cobradoUsd),
+    }))
+    .filter((registro) => registro.cobradoVes > 0 || registro.cobradoUsd > 0);
+
   return {
     desde,
     hasta,
@@ -193,6 +222,7 @@ export function calcularCierreCaja({
     reservas: reservasDetalle,
     reservasVes,
     reservasUsd,
+    porMetodo,
     disponibleVes: redondear(cobradoVes - reservasVes),
     disponibleUsd: redondear(cobradoUsd - reservasUsd),
     porcentajeIva: PORCENTAJE_IVA,

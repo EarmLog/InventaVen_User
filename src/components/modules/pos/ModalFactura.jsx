@@ -3,7 +3,10 @@
 import { Printer, ReceiptText, ScrollText, Cpu } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
-import { TIPOS_PAGO } from "@/lib/utilidades/constantes";
+import {
+  etiquetaMetodoPago,
+  pagosDeVenta,
+} from "@/lib/utilidades/ventas";
 import { imprimirTicketTermico } from "@/lib/utilidades/impresora";
 import { emitirComprobanteFiscal } from "@/lib/utilidades/impresoraFiscal";
 import {
@@ -18,9 +21,9 @@ import { sufijoPrecioVenta } from "@/lib/utilidades/precios";
 
 export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
   if (!venta) return null;
-  const metodo =
-    TIPOS_PAGO.find((tipo) => tipo.valor === venta.tipoPago)?.etiqueta ||
-    venta.tipoPago;
+  const metodo = etiquetaMetodoPago(venta.tipoPago);
+  const pagos = pagosDeVenta(venta);
+  const pagoConEfectivo = pagos.some((pago) => pago.metodo === "efectivo");
 
   return (
     <Modal
@@ -174,7 +177,32 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
               </p>
             </div>
           </div>
-          {venta.tipoPago === "efectivo" ? (
+          {pagos.length > 0 ? (
+            <div className="mt-2 space-y-0.5 border-t border-slate-200 pt-2 text-slate-500">
+              <p className="text-[10px] font-semibold uppercase tracking-wide">
+                Desglose de pagos
+              </p>
+              {pagos.map((pago, indice) => (
+                <div
+                  key={`${pago.metodo}-${indice}`}
+                  className="flex justify-between"
+                >
+                  <span>
+                    {etiquetaMetodoPago(pago.metodo)}
+                    {pago.cargoPuntoVes > 0
+                      ? ` · cargo punto ${formatearVes(pago.cargoPuntoVes)}`
+                      : ""}
+                  </span>
+                  <span className="font-semibold">
+                    {pago.moneda === "USD"
+                      ? formatearUsd(pago.totalCobradoUsd)
+                      : formatearVes(pago.totalCobradoVes)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {pagoConEfectivo ? (
             <>
               <div className="flex justify-between text-slate-500">
                 <span>Recibido</span>

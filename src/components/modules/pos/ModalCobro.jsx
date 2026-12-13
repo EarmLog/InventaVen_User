@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
+  ArrowLeftRight,
   Banknote,
   ChevronDown,
   CreditCard,
   Fingerprint,
   HandCoins,
+  Plus,
   ReceiptText,
   Smartphone,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
@@ -32,8 +35,15 @@ const ICONOS = {
   tarjeta: CreditCard,
   biopago: Fingerprint,
   pagomovil: Smartphone,
+  transferencia: ArrowLeftRight,
   deuda: HandCoins,
 };
+
+const METODOS_CON_CARGO = new Set(["tarjeta", "biopago"]);
+
+function generarIdPago() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export default function ModalCobro({
   abierto,
@@ -57,6 +67,8 @@ export default function ModalCobro({
   const [clienteNotas, setClienteNotas] = useState("");
   const [notas, setNotas] = useState("");
   const [avanzadoAbierto, setAvanzadoAbierto] = useState(false);
+  const [modoDividido, setModoDividido] = useState(false);
+  const [pagos, setPagos] = useState([]);
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState("");
 
@@ -96,9 +108,68 @@ export default function ModalCobro({
   const tiposDisponibles = TIPOS_PAGO.filter((tipo) =>
     tipo.valor === "deuda" ? metodoDeudaActivo : !tipo.oculto
   );
+  const tiposTramos = tiposDisponibles.filter(
+    (tipo) => tipo.valor !== "deuda"
+  );
   const origenEtiqueta =
     ORIGENES_DEUDA.find((origen) => origen.valor === origenCredito)?.etiqueta ||
     "Fiado";
+
+  const pagosConvertidos = useMemo(
+    () =>
+      pagos.map((pago) => {
+        const valor = Math.max(0, limpiarNumero(pago.monto, 0));
+        const montoVes =
+          pago.moneda === "USD" ? redondear(valor * tasaUsada) : redondear(valor);
+        const montoUsd =
+          pago.moneda === "USD"
+            ? redondear(valor)
+            : tasaUsada > 0
+              ? redondear(valor / tasaUsada)
+              : 0;
+        const aplicaCargo = METODOS_CON_CARGO.has(pago.metodo);
+        const cargoPct = aplicaCargo ? cargoPuntoPct : 0;
+        const cargoVes = redondear((montoVes * cargoPct) / 100);
+        const cargoUsd = tasaUsada > 0 ? redondear(cargoVes / tasaUsada) : 0;
+        return {
+          ...pago,
+          valor,
+          montoVes,
+          montoUsd,
+          cargoPct,
+          cargoVes,
+          cargoUsd,
+        };
+      }),
+    [pagos, tasaUsada, cargoPuntoPct]
+  );
+
+  const asignadoVes = redondear(
+    pagosConvertidos.reduce((total, pago) => total + pago.montoVes, 0)
+  );
+  const cargoTramosVes = redondear(
+    pagosConvertidos.reduce((total, pago) => total + pago.cargoVes, 0)
+  );
+  const cargoTramosUsd = redondear(
+    pagosConvertidos.reduce((total, pago) => total + pago.cargoUsd, 0)
+  );
+  const restanteVes = redondear(totales.totalVes - asignadoVes);
+  const hayEfectivoTramo = pagosConvertidos.some(
+    (pago) => pago.metodo === "efectivo"
+  );
+  const faltaDividido = restanteVes > 0.02;
+  const sobrepagoSinEfectivo = restanteVes < -0.02 && !hayEfectivoTramo;
+  const totalVistaVes = modoDividido
+    ? redondear(totales.totalVes + cargoTramosVes)
+    : esDeuda
+      ? totales.totalVes
+      : totalCobrarVes;
+  const totalVistaUsd = modoDividido
+    ? redondear(totales.totalUsd + cargoTramosUsd)
+    : esDeuda
+      ? totales.totalUsd
+      : totalCobrarUsd;
+  const cargoVistaVes = modoDividido ? cargoTramosVes : cargoPuntoVes;
 
   useEffect(() => {
     if (!abierto) return;
@@ -114,6 +185,8 @@ export default function ModalCobro({
     setNotas("");
     setError("");
     setAvanzadoAbierto(false);
+    setModoDividido(false);
+    setPagos([]);
   }, [abierto]);
 
   useEffect(() => {
@@ -122,9 +195,9 @@ export default function ModalCobro({
   }, [abierto, metodoDeudaActivo, tipoPago]);
 
   useEffect(() => {
-    if (!abierto) return;
+    if (!abierto || modoDividido) return;
     setMonto(String(redondear(totalCobrarVes)));
-  }, [abierto, totalCobrarVes]);
+  }, [abierto, totalCobrarVes, modoDividido]);
 
   const recibidoVes = useMemo(() => {
     const valor = limpiarNumero(monto, 0);
@@ -135,7 +208,14 @@ export default function ModalCobro({
   const vueltoVes = redondear(recibidoVes - totalCobrarVes);
   const faltante = esEfectivo && vueltoVes < 0;
   const faltaCliente = esDeuda && !clienteNombre.trim();
-  const puedeConfirmar = !procesando && !faltante && !faltaCliente;
+  const faltaTramo = modoDividido && pagosConvertidos.length === 0;
+  const faltaTasaUsd =
+    modoDividido && tasaUsada <= 0 && pagos.some((pago) => pago.moneda === "USD");
+  const faltantePago = modoDividido
+    ? faltaDividido || sobrepagoSinEfectivo
+    : faltante;
+  const puedeConfirmar =
+    !procesando && !faltantePago && !faltaCliente && !faltaTramo && !faltaTasaUsd;
 
   useEffect(() => {
     if (!abierto) return;
@@ -152,19 +232,89 @@ export default function ModalCobro({
     setClienteNotas(cliente?.notas || "");
   }
 
+  function activarDividido() {
+    const restante = Math.max(0, restanteVes);
+    setModoDividido(true);
+    setPagos([
+      {
+        id: generarIdPago(),
+        metodo: "efectivo",
+        moneda: "VES",
+        monto: restante > 0 ? String(redondear(restante)) : "",
+      },
+    ]);
+  }
+
+  function desactivarDividido() {
+    setModoDividido(false);
+    setPagos([]);
+  }
+
+  function agregarTramo() {
+    const restante = Math.max(0, restanteVes);
+    setPagos((previo) => [
+      ...previo,
+      {
+        id: generarIdPago(),
+        metodo: "efectivo",
+        moneda: "VES",
+        monto: restante > 0 ? String(redondear(restante)) : "",
+      },
+    ]);
+  }
+
+  function actualizarTramo(id, campo, valor) {
+    setPagos((previo) =>
+      previo.map((pago) => (pago.id === id ? { ...pago, [campo]: valor } : pago))
+    );
+  }
+
+  function eliminarTramo(id) {
+    setPagos((previo) => previo.filter((pago) => pago.id !== id));
+  }
+
+  function usarRestante(id) {
+    setPagos((previo) =>
+      previo.map((pago) =>
+        pago.id === id
+          ? { ...pago, monto: restanteVes > 0 ? String(redondear(restanteVes)) : "0" }
+          : pago
+      )
+    );
+  }
+
   async function cobrar() {
     setError("");
     if (!items.length) {
       setError("El carrito está vacío.");
       return;
     }
-    if (esEfectivo && tasaUsada <= 0) {
-      setError("No hay una tasa del dólar disponible para procesar el pago en efectivo.");
-      return;
-    }
-    if (esEfectivo && faltante) {
-      setError("El monto recibido es menor al total de la venta.");
-      return;
+    if (modoDividido) {
+      if (!pagosConvertidos.length) {
+        setError("Agrega al menos un método de pago.");
+        return;
+      }
+      if (tasaUsada <= 0 && pagos.some((pago) => pago.moneda === "USD")) {
+        setError("No hay una tasa del dólar disponible para los montos en dólares.");
+        return;
+      }
+      if (faltaDividido) {
+        setError(`Faltan ${formatearVes(Math.abs(restanteVes))} por cubrir.`);
+        return;
+      }
+      if (sobrepagoSinEfectivo) {
+        setError("El monto supera el total y no hay efectivo para dar vuelto.");
+        return;
+      }
+    } else {
+      if (esEfectivo && tasaUsada <= 0) {
+        setError("No hay una tasa del dólar disponible para procesar el pago en efectivo.");
+        return;
+      }
+      if (esEfectivo && faltante) {
+        setError("El monto recibido es menor al total de la venta.");
+        return;
+      }
     }
     if (esDeuda && !clienteNombre.trim()) {
       setError("El nombre del cliente es obligatorio para registrar la deuda.");
@@ -174,12 +324,27 @@ export default function ModalCobro({
     try {
       const venta = await registrarVenta({
         items,
-        tipoPago,
+        tipoPago: modoDividido ? "mixto" : tipoPago,
         clienteNombre,
         clienteDocumento,
         notas,
         tasaUsd: tasaUsada,
-        montoRecibidoVes: esDeuda ? 0 : esEfectivo ? recibidoVes : totalCobrarVes,
+        montoRecibidoVes: esDeuda
+          ? 0
+          : modoDividido
+            ? 0
+            : esEfectivo
+              ? recibidoVes
+              : totalCobrarVes,
+        pagos: modoDividido
+          ? pagosConvertidos
+              .filter((pago) => pago.valor > 0)
+              .map((pago) => ({
+                metodo: pago.metodo,
+                moneda: pago.moneda,
+                monto: pago.valor,
+              }))
+          : [],
         ivaActivo,
         porcentajeIva,
         clienteId: esDeuda ? clienteId || null : null,
@@ -230,7 +395,7 @@ export default function ModalCobro({
               <ReceiptText className="h-4 w-4" />
             )}
             {esDeuda ? "Confirmar deuda" : "Confirmar cobro"} ·{" "}
-            {formatearVes(esDeuda ? totales.totalVes : totalCobrarVes)}
+            {formatearVes(totalVistaVes)}
           </Boton>
         </>
       }
@@ -245,16 +410,16 @@ export default function ModalCobro({
                 Total a cobrar
               </p>
               <p className="text-3xl font-bold tracking-tight text-[var(--primario-fuerte)]">
-                {formatearVes(esDeuda ? totales.totalVes : totalCobrarVes)}
+                {formatearVes(totalVistaVes)}
               </p>
             </div>
             <p className="text-sm font-semibold text-[var(--primario-fuerte)]">
-              {formatearUsd(esDeuda ? totales.totalUsd : totalCobrarUsd)}
+              {formatearUsd(totalVistaUsd)}
             </p>
           </div>
-          {cargoPuntoVes > 0 ? (
+          {cargoVistaVes > 0 ? (
             <p className="mt-1 text-[10px] font-semibold text-[var(--primario-fuerte)]/80">
-              Incluye {formatearVes(cargoPuntoVes)} de cargo por punto ({cargoPuntoPct}%).
+              Incluye {formatearVes(cargoVistaVes)} de cargo por punto ({cargoPuntoPct}%).
             </p>
           ) : null}
           {totales.descuentoVes > 0 ? (
@@ -282,102 +447,270 @@ export default function ModalCobro({
           ) : null}
         </div>
 
-        <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-            Método de pago
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+            {modoDividido ? "Pagos divididos" : "Método de pago"}
           </p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {tiposDisponibles.map((tipo) => {
-              const Icono = ICONOS[tipo.valor] || Banknote;
-              const activo = tipoPago === tipo.valor;
-              return (
-                <button
-                  key={tipo.valor}
-                  type="button"
-                  onClick={() => setTipoPago(tipo.valor)}
-                  className={[
-                    "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition",
-                    activo
-                      ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
-                      : "border-[var(--borde)] bg-[var(--superficie)] text-[var(--texto-suave)] hover:bg-[var(--superficie-2)]",
-                  ].join(" ")}
-                >
-                  <Icono className="h-5 w-5" />
-                  {tipo.etiqueta}
-                </button>
-              );
-            })}
+          <div className="inline-flex rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-0.5">
+            <button
+              type="button"
+              onClick={desactivarDividido}
+              className={[
+                "rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                !modoDividido
+                  ? "bg-[var(--superficie)] text-[var(--primario-fuerte)] shadow-sm"
+                  : "text-[var(--texto-suave)]",
+              ].join(" ")}
+            >
+              Pago único
+            </button>
+            <button
+              type="button"
+              onClick={esDeuda ? undefined : activarDividido}
+              disabled={esDeuda}
+              className={[
+                "inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40",
+                modoDividido
+                  ? "bg-[var(--superficie)] text-[var(--primario-fuerte)] shadow-sm"
+                  : "text-[var(--texto-suave)]",
+              ].join(" ")}
+            >
+              <Plus className="h-3.5 w-3.5" /> Dividir pago
+            </button>
           </div>
         </div>
 
-        {esEfectivo ? (
-          <div className="rounded-2xl border border-[var(--borde)] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
-                Monto recibido
-              </p>
-              <Selector
-                className="w-auto py-1 text-xs"
-                value={moneda}
-                onChange={(evento) => setMoneda(evento.target.value)}
-              >
-                <option value="VES">Bolívares</option>
-                <option value="USD">Dólares</option>
-              </Selector>
+        {modoDividido ? (
+          <div className="space-y-3 rounded-2xl border border-[var(--borde)] p-4">
+            <p className="text-[11px] text-[var(--texto-suave)]">
+              Asigna el monto de la venta a cada método. Puedes combinarlos en
+              bolívares o dólares.
+            </p>
+            <div className="space-y-2">
+              {pagosConvertidos.map((pago) => (
+                <div
+                  key={pago.id}
+                  className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-2.5"
+                >
+                  <div className="grid gap-2 sm:grid-cols-[1.2fr_auto_1fr_auto]">
+                    <Selector
+                      value={pago.metodo}
+                      onChange={(evento) =>
+                        actualizarTramo(pago.id, "metodo", evento.target.value)
+                      }
+                    >
+                      {tiposTramos.map((tipo) => (
+                        <option key={tipo.valor} value={tipo.valor}>
+                          {tipo.etiqueta}
+                        </option>
+                      ))}
+                    </Selector>
+                    <Selector
+                      className="w-auto"
+                      value={pago.moneda}
+                      onChange={(evento) =>
+                        actualizarTramo(pago.id, "moneda", evento.target.value)
+                      }
+                    >
+                      <option value="VES">Bs.</option>
+                      <option value="USD">USD</option>
+                    </Selector>
+                    <Entrada
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={pago.monto}
+                      onChange={(evento) =>
+                        actualizarTramo(pago.id, "monto", evento.target.value)
+                      }
+                      placeholder="Monto"
+                      className="font-bold"
+                    />
+                    <Boton
+                      variante="fantasma"
+                      tamano="icono"
+                      onClick={() => eliminarTramo(pago.id)}
+                      disabled={pagosConvertidos.length === 1}
+                      title="Quitar método"
+                    >
+                      <Trash2 className="h-4 w-4 text-[var(--peligro)]" />
+                    </Boton>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-[var(--texto-tenue)]">
+                    <span>
+                      Cubre {formatearVes(pago.montoVes)}
+                      {pago.moneda === "USD"
+                        ? ` · ${formatearUsd(pago.montoUsd)}`
+                        : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => usarRestante(pago.id)}
+                      className="font-semibold text-[var(--primario)] hover:underline"
+                    >
+                      Usar restante
+                    </button>
+                  </div>
+                  {pago.cargoVes > 0 ? (
+                    <p className="mt-1 text-[10px] font-semibold text-[var(--primario-fuerte)]/80">
+                      Cargo por punto {pago.cargoPct}%: +{formatearVes(pago.cargoVes)}
+                      {" "}· se cobra a la tarjeta{" "}
+                      {formatearVes(pago.montoVes + pago.cargoVes)}
+                    </p>
+                  ) : null}
+                </div>
+              ))}
             </div>
-            <div className="mt-2 flex gap-2">
-              <Entrada
-                type="number"
-                min="0"
-                step="0.01"
-                value={monto}
-                onChange={(evento) => setMonto(evento.target.value)}
-                className="text-lg font-bold"
-              />
-              <Boton
-                variante="secundario"
-                onClick={() =>
-                  setMonto(
-                    String(
-                      moneda === "USD"
-                        ? redondear(totalCobrarUsd)
-                        : redondear(totalCobrarVes)
-                    )
-                  )
-                }
-              >
-                Exacto
-              </Boton>
+            <Boton variante="secundario" tamano="sm" onClick={agregarTramo}>
+              <Plus className="h-3.5 w-3.5" /> Agregar método
+            </Boton>
+
+            <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 text-[11px]">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--texto-suave)]">Total de la venta</span>
+                <span className="font-semibold">{formatearVes(totales.totalVes)}</span>
+              </div>
+              {cargoTramosVes > 0 ? (
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-[var(--texto-suave)]">Cargo por punto</span>
+                  <span className="font-semibold">{formatearVes(cargoTramosVes)}</span>
+                </div>
+              ) : null}
+              <div className="mt-1 flex items-center justify-between">
+                <span className="text-[var(--texto-suave)]">Asignado</span>
+                <span className="font-semibold">{formatearVes(asignadoVes)}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between border-t border-[var(--borde)] pt-1">
+                <span className="text-[var(--texto-suave)]">
+                  {restanteVes >= 0 ? "Restante por cobrar" : "Vuelto"}
+                </span>
+                <span
+                  className={[
+                    "font-bold",
+                    restanteVes > 0.02
+                      ? "text-[var(--peligro)]"
+                      : "text-[var(--primario-fuerte)]",
+                  ].join(" ")}
+                >
+                  {formatearVes(Math.abs(restanteVes))}
+                </span>
+              </div>
+              {cargoTramosVes > 0 ? (
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-[var(--texto-suave)]">Total a liquidar</span>
+                  <span className="font-bold">{formatearVes(totalVistaVes)}</span>
+                </div>
+              ) : null}
             </div>
-            <div className="mt-2 flex items-center justify-between text-[11px]">
-              <span className="text-[var(--texto-suave)]">
-                Equivale a {formatearUsd(recibidoVes / (tasaUsada || 1))}
-              </span>
-              <span
-                className={
-                  faltante
-                    ? "font-bold text-[var(--peligro)]"
-                    : "font-bold text-[var(--primario-fuerte)]"
-                }
-              >
-                {faltante ? "Falta" : "Vuelto"} {formatearVes(Math.abs(vueltoVes))}
-              </span>
-            </div>
+
+            {sobrepagoSinEfectivo ? (
+              <Alerta tipo="advertencia">
+                El monto asignado supera el total. Agrega un tramo en efectivo para
+                registrar el vuelto.
+              </Alerta>
+            ) : null}
+            {faltaTasaUsd ? (
+              <Alerta tipo="advertencia">
+                Configura la tasa del dólar para registrar montos en divisas.
+              </Alerta>
+            ) : null}
           </div>
-        ) : esDeuda ? (
-          <Alerta tipo="advertencia">
-            Se registrará {formatearVes(totales.totalVes)} como deuda por {origenEtiqueta}.
-            No se solicita monto recibido ni vuelto; el stock se descontará al confirmar.
-          </Alerta>
         ) : (
-          <Alerta tipo="info">
-            Confirma el cobro por {formatearVes(totalCobrarVes)} mediante{" "}
-            {TIPOS_PAGO.find((tipo) => tipo.valor === tipoPago)?.etiqueta}. El stock se
-            descontará al confirmar.
-            {cargoPuntoVes > 0
-              ? ` El cargo por punto (${cargoPuntoPct}%) se registra como gasto del negocio.`
-              : ""}
-          </Alerta>
+          <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {tiposDisponibles.map((tipo) => {
+                const Icono = ICONOS[tipo.valor] || Banknote;
+                const activo = tipoPago === tipo.valor;
+                return (
+                  <button
+                    key={tipo.valor}
+                    type="button"
+                    onClick={() => setTipoPago(tipo.valor)}
+                    className={[
+                      "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition",
+                      activo
+                        ? "border-[var(--primario)] bg-[var(--primario-suave)] text-[var(--primario-fuerte)]"
+                        : "border-[var(--borde)] bg-[var(--superficie)] text-[var(--texto-suave)] hover:bg-[var(--superficie-2)]",
+                    ].join(" ")}
+                  >
+                    <Icono className="h-5 w-5" />
+                    {tipo.etiqueta}
+                  </button>
+                );
+              })}
+            </div>
+
+            {esEfectivo ? (
+              <div className="rounded-2xl border border-[var(--borde)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--texto-suave)]">
+                    Monto recibido
+                  </p>
+                  <Selector
+                    className="w-auto py-1 text-xs"
+                    value={moneda}
+                    onChange={(evento) => setMoneda(evento.target.value)}
+                  >
+                    <option value="VES">Bolívares</option>
+                    <option value="USD">Dólares</option>
+                  </Selector>
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <Entrada
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={monto}
+                    onChange={(evento) => setMonto(evento.target.value)}
+                    className="text-lg font-bold"
+                  />
+                  <Boton
+                    variante="secundario"
+                    onClick={() =>
+                      setMonto(
+                        String(
+                          moneda === "USD"
+                            ? redondear(totalCobrarUsd)
+                            : redondear(totalCobrarVes)
+                        )
+                      )
+                    }
+                  >
+                    Exacto
+                  </Boton>
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--texto-suave)]">
+                    Equivale a {formatearUsd(recibidoVes / (tasaUsada || 1))}
+                  </span>
+                  <span
+                    className={
+                      faltante
+                        ? "font-bold text-[var(--peligro)]"
+                        : "font-bold text-[var(--primario-fuerte)]"
+                    }
+                  >
+                    {faltante ? "Falta" : "Vuelto"} {formatearVes(Math.abs(vueltoVes))}
+                  </span>
+                </div>
+              </div>
+            ) : esDeuda ? (
+              <Alerta tipo="advertencia">
+                Se registrará {formatearVes(totales.totalVes)} como deuda por{" "}
+                {origenEtiqueta}. No se solicita monto recibido ni vuelto; el stock se
+                descontará al confirmar.
+              </Alerta>
+            ) : (
+              <Alerta tipo="info">
+                Confirma el cobro por {formatearVes(totalCobrarVes)} mediante{" "}
+                {TIPOS_PAGO.find((tipo) => tipo.valor === tipoPago)?.etiqueta}. El
+                stock se descontará al confirmar.
+                {cargoPuntoVes > 0
+                  ? ` El cargo por punto (${cargoPuntoPct}%) se registra como gasto del negocio.`
+                  : ""}
+              </Alerta>
+            )}
+          </>
         )}
 
         {esDeuda ? (

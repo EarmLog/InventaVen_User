@@ -85,8 +85,11 @@ import {
   exportarAnalisisPdf,
 } from "@/lib/utilidades/exportar";
 import {
+  desglosePagosTexto,
   esVentaEnAnalisis,
   etiquetaEstadoVenta,
+  etiquetaMetodoPago,
+  pagosDeVenta,
 } from "@/lib/utilidades/ventas";
 
 const MONEDAS_UI = [
@@ -520,20 +523,40 @@ export default function PaginaAnalisis() {
   }, [deudasEnRango, abonosEnRango, desde, hasta]);
 
   const datosPagos = useMemo(() => {
-    return TIPOS_PAGO.map((tipo) => {
-      const ventasTipo = enRango.filter((venta) => venta.tipoPago === tipo.valor);
-      return {
-        nombre: tipo.etiqueta,
-        totalUsd: redondear(
-          ventasTipo.reduce((total, venta) => total + Number(venta.totalUsd || 0), 0)
-        ),
-        totalVes: redondear(
-          ventasTipo.reduce((total, venta) => total + Number(venta.totalVes || 0), 0)
-        ),
-        cantidad: ventasTipo.length,
+    const mapa = new Map();
+    const acumular = (metodo, montoVes, montoUsd) => {
+      const clave = metodo || "efectivo";
+      const actual = mapa.get(clave) || {
+        metodo: clave,
+        nombre: etiquetaMetodoPago(clave),
+        totalUsd: 0,
+        totalVes: 0,
+        cantidad: 0,
       };
-    }).filter((registro) => registro.totalUsd > 0 || registro.totalVes > 0);
-  }, [enRango]);
+      actual.totalVes += Number(montoVes) || 0;
+      actual.totalUsd += Number(montoUsd) || 0;
+      actual.cantidad += 1;
+      mapa.set(clave, actual);
+    };
+
+    enRango.forEach((venta) => {
+      if (venta.esCredito || venta.deudaId) return;
+      for (const pago of pagosDeVenta(venta)) {
+        acumular(pago.metodo, pago.totalCobradoVes, pago.totalCobradoUsd);
+      }
+    });
+    abonosEnRango.forEach((abono) => {
+      acumular(abono.metodoPago, abono.montoVes, abono.montoUsd);
+    });
+
+    return [...mapa.values()]
+      .map((registro) => ({
+        ...registro,
+        totalUsd: redondear(registro.totalUsd),
+        totalVes: redondear(registro.totalVes),
+      }))
+      .filter((registro) => registro.totalUsd > 0 || registro.totalVes > 0);
+  }, [enRango, abonosEnRango]);
 
   const categorias = useMemo(
     () => agruparPorCategoria(enRango, productos),
@@ -633,6 +656,7 @@ export default function PaginaAnalisis() {
       Pago:
         TIPOS_PAGO.find((tipo) => tipo.valor === venta.tipoPago)?.etiqueta ||
         venta.tipoPago,
+      "Desglose de pagos": desglosePagosTexto(venta, { incluirCargo: true }),
       Cliente: venta.clienteNombre || "Consumidor final",
       "Base USD": redondear(baseUsd),
       "Descuento USD": redondear(venta.descuentoUsd),

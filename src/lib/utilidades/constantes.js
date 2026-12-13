@@ -6,7 +6,9 @@ export const TIPOS_PAGO = [
   { valor: "tarjeta", etiqueta: "Tarjeta / Punto" },
   { valor: "biopago", etiqueta: "Biopago" },
   { valor: "pagomovil", etiqueta: "Pago Móvil" },
+  { valor: "transferencia", etiqueta: "Transferencia" },
   { valor: "deuda", etiqueta: "Deuda", oculto: true },
+  { valor: "mixto", etiqueta: "Pago mixto", oculto: true },
 ];
 
 export const ORIGENES_DEUDA = [

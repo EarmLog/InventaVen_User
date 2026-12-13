@@ -122,7 +122,7 @@ export default function ModalEditarPendiente({
               value={tipoPago}
               onChange={(evento) => setTipoPago(evento.target.value)}
             >
-              {TIPOS_PAGO.map((tipo) => (
+              {TIPOS_PAGO.filter((tipo) => tipo.valor !== "mixto").map((tipo) => (
                 <option key={tipo.valor} value={tipo.valor}>
                   {tipo.etiqueta}
                 </option>
