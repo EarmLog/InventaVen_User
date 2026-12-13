@@ -1,6 +1,6 @@
 "use client";
 
-import { Printer, ReceiptText, ScrollText, Cpu } from "lucide-react";
+import { ArrowRight, Printer, ReceiptText, ScrollText, Cpu } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
 import {
@@ -34,9 +34,6 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
       ancho="lg"
       pie={
         <>
-          <Boton variante="secundario" onClick={onCerrar}>
-            Nueva venta
-          </Boton>
           <Boton variante="secundario" onClick={() => imprimirTicketTermico(venta, perfil)}>
             <ScrollText className="h-4 w-4" />
             Ticket Térmico (58mm)
@@ -55,9 +52,17 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
             <Cpu className="h-4 w-4" />
             Emisor Fiscal (Driver)
           </Boton>
-          <Boton onClick={() => imprimirTicketTermico(venta, perfil)}>
+          <Boton variante="secundario" onClick={() => imprimirTicketTermico(venta, perfil)}>
             <Printer className="h-4 w-4" />
             Imprimir factura
+          </Boton>
+          <Boton
+            variante="primario"
+            className="animate-pulse motion-reduce:animate-none"
+            onClick={onCerrar}
+          >
+            Continuar
+            <ArrowRight className="h-4 w-4" />
           </Boton>
         </>
       }

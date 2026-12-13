@@ -14,12 +14,21 @@ const formatoNumero = new Intl.NumberFormat("es-VE", {
   maximumFractionDigits: 3,
 });
 
+const formatoVesHablado = new Intl.NumberFormat("es-VE", {
+  maximumFractionDigits: 2,
+  useGrouping: false,
+});
+
 export function formatearUsd(valor) {
   return formatoUsd.format(Number(valor) || 0);
 }
 
 export function formatearVes(valor) {
   return `Bs. ${formatoVes.format(Number(valor) || 0)}`;
+}
+
+export function formatearVesHablado(valor) {
+  return `${formatoVesHablado.format(Number(valor) || 0)} bolívares`;
 }
 
 export function formatearNumero(valor) {

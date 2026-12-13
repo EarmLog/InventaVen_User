@@ -14,7 +14,12 @@ import {
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
 import Alerta from "@/components/ui/Alerta";
-import { formatearNumero, formatearUsd, formatearVes } from "@/lib/utilidades/formato";
+import {
+  formatearNumero,
+  formatearUsd,
+  formatearVes,
+  formatearVesHablado,
+} from "@/lib/utilidades/formato";
 import { precioUnitarioVariante } from "@/lib/utilidades/precios";
 import {
   iniciarReconocimientoVoz,
@@ -381,7 +386,7 @@ export default function AsistenteVozPOS({
     const items = (lista?.items || []).slice(0, 10);
     const partes = items.map(({ producto }) => {
       const precio = precioVesProducto(producto);
-      return `${producto.nombre}: ${formatearVes(precio)}`;
+      return `${producto.nombre} vale ${formatearVesHablado(precio)}`;
     });
     const total = Number(lista?.total) || items.length;
     const restantes = Math.max(0, total - items.length);
@@ -393,14 +398,14 @@ export default function AsistenteVozPOS({
   async function responderPrecio(producto, variante) {
     const precios = precioUnitarioVariante(producto, variante);
     const stock = Number(variante ? variante.stock : producto.stock) || 0;
-    let texto = `El precio de ${producto.nombre}${
+    let texto = `${producto.nombre}${
       variante ? ` variante ${variante.nombre}` : ""
-    } es ${formatearVes(precios.ves)}, ${formatearUsd(precios.usd)}.`;
+    } vale ${formatearVesHablado(precios.ves)}.`;
 
     if (producto.variantes?.length && !variante) {
       const detalles = producto.variantes.slice(0, 4).map((registro) => {
         const precioVariante = precioUnitarioVariante(producto, registro);
-        return `${registro.nombre}: ${formatearVes(precioVariante.ves)}`;
+        return `${registro.nombre} vale ${formatearVesHablado(precioVariante.ves)}`;
       });
       texto += ` Variantes: ${detalles.join(". ")}.`;
     }
@@ -439,7 +444,7 @@ export default function AsistenteVozPOS({
     const metodo = opciones.metodoPago || null;
     const montoRecibido = Number(opciones.montoRecibido) || 0;
     const total = Number(calculado.totalVes) || 0;
-    const totalTexto = formatearVes(total);
+    const totalTexto = formatearVesHablado(total);
 
     guardarPendiente(null);
     guardarSolicitud(
@@ -487,9 +492,9 @@ export default function AsistenteVozPOS({
         cantidad: cantidadNumero,
         metodo,
         totalTexto,
-        recibidoTexto: recibido ? formatearVes(recibido) : "",
+        recibidoTexto: recibido ? formatearVesHablado(recibido) : "",
         cambioTexto:
-          recibido && recibido > total ? formatearVes(recibido - total) : "",
+          recibido && recibido > total ? formatearVesHablado(recibido - total) : "",
       })
     );
   }
@@ -804,8 +809,8 @@ export default function AsistenteVozPOS({
       textoResultadoVenta({
         numeroFactura: resultado?.numeroFactura,
         metodo,
-        totalTexto: formatearVes(totalCobrado),
-        cambioTexto: cambio > 0 ? formatearVes(cambio) : "",
+        totalTexto: formatearVesHablado(totalCobrado),
+        cambioTexto: cambio > 0 ? formatearVesHablado(cambio) : "",
       })
     );
   }
@@ -897,7 +902,7 @@ export default function AsistenteVozPOS({
         }
         const solicitudActual = solicitudRef.current;
         const total = Number(resumenRef.current?.totalVes) || 0;
-        const totalTexto = formatearVes(total);
+        const totalTexto = formatearVesHablado(total);
         if (!solicitudActual) {
           guardarPasoPago(null);
           setEstado(ESTADOS.INACTIVO);
@@ -929,10 +934,10 @@ export default function AsistenteVozPOS({
             cantidad: solicitudActual.cantidad,
             metodo,
             totalTexto,
-            recibidoTexto: recibido ? formatearVes(recibido) : "",
+            recibidoTexto: recibido ? formatearVesHablado(recibido) : "",
             cambioTexto:
               recibido && recibido > total
-                ? formatearVes(recibido - total)
+                ? formatearVesHablado(recibido - total)
                 : "",
           })
         );
@@ -943,13 +948,13 @@ export default function AsistenteVozPOS({
         const total = Number(resumenRef.current?.totalVes) || 0;
         if (!monto) {
           setEstado(ESTADOS.INACTIVO);
-          await decir(textoPreguntaMonto(formatearVes(total)));
+          await decir(textoPreguntaMonto(formatearVesHablado(total)));
           return;
         }
         if (monto < total) {
           setEstado(ESTADOS.INACTIVO);
           await decir(
-            `El monto es menor al total de ${formatearVes(
+            `El monto es menor al total de ${formatearVesHablado(
               total
             )}. Dime con cuánto paga el cliente.`
           );
@@ -965,10 +970,10 @@ export default function AsistenteVozPOS({
             variante: solicitudActual?.variante,
             cantidad: solicitudActual?.cantidad,
             metodo: "efectivo",
-            totalTexto: formatearVes(total),
-            recibidoTexto: formatearVes(monto),
+            totalTexto: formatearVesHablado(total),
+            recibidoTexto: formatearVesHablado(monto),
             cambioTexto:
-              monto > total ? formatearVes(monto - total) : "",
+              monto > total ? formatearVesHablado(monto - total) : "",
           })
         );
         return;
@@ -1049,7 +1054,7 @@ export default function AsistenteVozPOS({
     const solicitudActual = solicitudRef.current;
     const resumenActual = resumenRef.current;
     if (!solicitudActual || !resumenActual) return;
-    const totalTexto = formatearVes(resumenActual.totalVes);
+    const totalTexto = formatearVesHablado(resumenActual.totalVes);
     guardarMetodoPago(metodo);
     guardarPasoPago(null);
     guardarMontoRecibido(null);
