@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Camera, ImagePlus, Plus, QrCode, Sparkles, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Info, Plus, QrCode, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
@@ -513,11 +513,15 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
               <Campo etiqueta="Nombre del producto" requerido className="sm:col-span-2">
                 <Entrada value={formulario.nombre} onChange={(e) => cambiar("nombre", e.target.value)} placeholder="Ej. Pan, Harina de maíz..." maxLength={160} autoFocus required />
               </Campo>
-              <Campo etiqueta="Categoría">
-                <Selector value={formulario.categoria} onChange={(e) => cambiarCategoria(e.target.value)}>
-                  {CATEGORIAS_SUGERIDAS.map((c) => <option key={c} value={c}>{c}</option>)}
-                </Selector>
-              </Campo>
+               <Campo etiqueta="Categoría">
+                 <Selector value={formulario.categoria} onChange={(e) => cambiarCategoria(e.target.value)}>
+                   {CATEGORIAS_SUGERIDAS.map((c) => <option key={c} value={c}>{c}</option>)}
+                 </Selector>
+                 <p className="mt-1 flex items-center gap-1 text-[10px] text-[var(--texto-suave)]">
+                   <Info className="h-3 w-3 text-[var(--primario)] shrink-0" />
+                   <span>Las categorías sugieren pesos y variantes, pero tú tienes el control total.</span>
+                 </p>
+               </Campo>
               <Campo etiqueta="Código de barras (Escáner / POS)" ayuda="Opcional. Escanéalo con cámara o con QR.">
                 <div className="flex gap-2">
                   <Entrada value={formulario.codigoBarra} onChange={(e) => cambiar("codigoBarra", e.target.value)} placeholder="Ej. 7591234567890" maxLength={60} className="flex-1 font-mono" />
@@ -548,48 +552,52 @@ export default function ModalProducto({ abierto, producto, tasa, onCerrar, onGua
               </div>
             </div>
 
-            <details className="mt-3 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)]" open={avanzadasAbiertas} onToggle={(e) => setAvanzadasAbiertas(e.currentTarget.open)}>
-              <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-[var(--texto-suave)]">
-                <span className="inline-flex items-center gap-2">Opciones avanzadas (variantes, SKU y detalles) <span className="text-[10px] font-normal text-[var(--texto-tenue)]">{avanzadasAbiertas ? "▲" : "▼"}</span></span>
-              </summary>
-              <div className="space-y-3 border-t border-[var(--borde)] p-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Campo etiqueta="SKU Interno" ayuda="Se genera automático si lo dejas vacío.">
-                    <Entrada value={formulario.sku} onChange={(e) => cambiar("sku", e.target.value)} placeholder={skuPreview} maxLength={60} className="font-mono uppercase" />
-                  </Campo>
-                  <Campo etiqueta="Descripción (opcional)">
-                    <Entrada value={formulario.descripcion} onChange={(e) => cambiar("descripcion", e.target.value)} placeholder="Detalles, color, presentación..." maxLength={500} />
-                  </Campo>
-                </div>
-                <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie)] p-3">
-                  <Interruptor activo={formulario.conVariantes} onCambio={(valor) => setFormulario((anterior) => ({ ...anterior, conVariantes: valor, variantes: valor ? anterior.variantes : [] }))} etiqueta="Este producto tiene variantes" descripcion="Cada variante tendrá su propio SKU, stock y opcionalmente su propio precio de venta." />
-                  {formulario.conVariantes ? (
-                    <div className="mt-3 space-y-2">
-                      <p className="text-[10px] text-[var(--texto-tenue)]">Elige una sugerencia según la categoría o crea una variante personalizada.</p>
-                      {formulario.variantes.map((variante, indice) => (
-                        <div key={variante.id || `nueva-${indice}`} className="grid gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 sm:grid-cols-[1.3fr_0.7fr_0.8fr_auto]">
-                          <div className="space-y-1.5">
-                            <Selector value={sugerencias.includes(variante.nombre) ? variante.nombre : "__otro__"} onChange={(e) => { const v = e.target.value; actualizarVariante(indice, "nombre", v === "__otro__" ? "" : v); }}>
-                              <optgroup label="Sugerencias">{sugerencias.map((sug) => <option key={sug} value={sug}>{sug}</option>)}</optgroup>
-                              <option value="__otro__">Otro (personalizado)</option>
-                            </Selector>
-                            {!sugerencias.includes(variante.nombre) ? <Entrada value={variante.nombre} onChange={(e) => actualizarVariante(indice, "nombre", e.target.value)} placeholder="Escribe la variante personalizada" maxLength={120} /> : null}
-                          </div>
-                          <Entrada type="number" min="0" step={formulario.ventaPorPeso ? "0.001" : "1"} value={variante.stock} onChange={(e) => actualizarVariante(indice, "stock", e.target.value)} placeholder={formulario.ventaPorPeso ? `Stock (${UNIDAD_PESO})` : "Stock"} />
-                          <Entrada type="number" min="0" step="0.01" value={variante.precioVes} onChange={(e) => actualizarVariante(indice, "precioVes", e.target.value)} placeholder={`Precio Bs.${formulario.ventaPorPeso ? `/${UNIDAD_PESO}` : ""} (opc.)`} />
-                          <Boton variante="fantasma" tamano="icono" onClick={() => eliminarVariante(indice)} title="Eliminar variante"><Trash2 className="h-4 w-4 text-[var(--peligro)]" /></Boton>
-                          <div className="sm:col-span-4 flex flex-wrap items-center gap-2 text-[10px] text-[var(--texto-tenue)]">
-                            <Etiqueta variante="neutra">{variante.sku || "SKU automático"}</Etiqueta>
-                            <span>Precio sin override: {formatearVes(venta.ves)} · {formatearUsd(venta.usd)}</span>
-                          </div>
-                        </div>
-                      ))}
-                      <Boton variante="secundario" tamano="sm" onClick={agregarVariante}><Plus className="h-3.5 w-3.5" />Agregar variante</Boton>
-                    </div>
-                  ) : null}
+            <div className="mt-4 rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-4 space-y-3">
+              <div className="flex items-start gap-2">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primario)]" />
+                <div>
+                  <h4 className="text-xs font-bold text-[var(--texto)]">Opcional: SKU, Descripción y Variantes</h4>
+                  <p className="text-[11px] text-[var(--texto-suave)]">Define un código interno, notas del producto o activa variantes (ej. tallas, presentaciones, sabores).</p>
                 </div>
               </div>
-            </details>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo etiqueta="SKU Interno" ayuda="Código único. Se genera automático si lo dejas vacío.">
+                  <Entrada value={formulario.sku} onChange={(e) => cambiar("sku", e.target.value)} placeholder={skuPreview} maxLength={60} className="font-mono uppercase" />
+                </Campo>
+                <Campo etiqueta="Descripción / Notas (opcional)">
+                  <Entrada value={formulario.descripcion} onChange={(e) => cambiar("descripcion", e.target.value)} placeholder="Detalles, color, presentación..." maxLength={500} />
+                </Campo>
+              </div>
+
+              <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie)] p-3">
+                <Interruptor activo={formulario.conVariantes} onCambio={(valor) => setFormulario((anterior) => ({ ...anterior, conVariantes: valor, variantes: valor ? anterior.variantes : [] }))} etiqueta="Este producto tiene variantes" descripcion="Cada variante tendrá su propio SKU, stock y opcionalmente su propio precio de venta." />
+                {formulario.conVariantes ? (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-[10px] text-[var(--texto-tenue)]">Elige una sugerencia según la categoría o crea una variante personalizada.</p>
+                    {formulario.variantes.map((variante, indice) => (
+                      <div key={variante.id || `nueva-${indice}`} className="grid gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 sm:grid-cols-[1.3fr_0.7fr_0.8fr_auto]">
+                        <div className="space-y-1.5">
+                          <Selector value={sugerencias.includes(variante.nombre) ? variante.nombre : "__otro__"} onChange={(e) => { const v = e.target.value; actualizarVariante(indice, "nombre", v === "__otro__" ? "" : v); }}>
+                            <optgroup label="Sugerencias">{sugerencias.map((sug) => <option key={sug} value={sug}>{sug}</option>)}</optgroup>
+                            <option value="__otro__">Otro (personalizado)</option>
+                          </Selector>
+                          {!sugerencias.includes(variante.nombre) ? <Entrada value={variante.nombre} onChange={(e) => actualizarVariante(indice, "nombre", e.target.value)} placeholder="Escribe la variante personalizada" maxLength={120} /> : null}
+                        </div>
+                        <Entrada type="number" min="0" step={formulario.ventaPorPeso ? "0.001" : "1"} value={variante.stock} onChange={(e) => actualizarVariante(indice, "stock", e.target.value)} placeholder={formulario.ventaPorPeso ? `Stock (${UNIDAD_PESO})` : "Stock"} />
+                        <Entrada type="number" min="0" step="0.01" value={variante.precioVes} onChange={(e) => actualizarVariante(indice, "precioVes", e.target.value)} placeholder={`Precio Bs.${formulario.ventaPorPeso ? `/${UNIDAD_PESO}` : ""} (opc.)`} />
+                        <Boton variante="fantasma" tamano="icono" onClick={() => eliminarVariante(indice)} title="Eliminar variante"><Trash2 className="h-4 w-4 text-[var(--peligro)]" /></Boton>
+                        <div className="sm:col-span-4 flex flex-wrap items-center gap-2 text-[10px] text-[var(--texto-tenue)]">
+                          <Etiqueta variante="neutra">{variante.sku || "SKU automático"}</Etiqueta>
+                          <span>Precio sin override: {formatearVes(venta.ves)} · {formatearUsd(venta.usd)}</span>
+                        </div>
+                      </div>
+                    ))}
+                    <Boton variante="secundario" tamano="sm" onClick={agregarVariante}><Plus className="h-3.5 w-3.5" />Agregar variante</Boton>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </section>
 
           <section className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie)] p-4">
