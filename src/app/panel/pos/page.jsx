@@ -829,6 +829,7 @@ export default function PaginaPOS() {
         onCerrar={() => setTicketAbierto(false)}
         productos={activos}
         onAgregarLineas={agregarLineasDesdeTicket}
+        tasa={tasa}
       />
     </div>
   );

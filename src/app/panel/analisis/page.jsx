@@ -16,6 +16,7 @@ import {
   Printer,
   ReceiptText,
   ShoppingBag,
+  Smartphone,
   TrendingUp,
   TriangleAlert,
   Trash2,
@@ -1057,6 +1058,47 @@ export default function PaginaAnalisis() {
                   valor: formatearNumero(totalesAnteriores.unidades),
                 },
                 { etiqueta: "Facturas", valor: formatearNumero(enRango.length) },
+              ],
+            })
+          }
+        />
+        <Indicador
+          Icono={Smartphone}
+          etiqueta="Recargas (período)"
+          valor={formatearVes(totalesRecargas.totalCobrado)}
+          detalle={`${totalesRecargas.cantidad} recarga(s) · ganancia ${formatearVes(totalesRecargas.ganancia)}`}
+          tono="azul"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Reporte de recargas",
+              descripcion: "Recargas de operadores móviles y servicios realizadas en el período.",
+              resumen: [
+                { etiqueta: "Cantidad", valor: formatearNumero(totalesRecargas.cantidad) },
+                { etiqueta: "Anuladas", valor: formatearNumero(totalesRecargas.anuladas) },
+                { etiqueta: "Monto base", valor: formatearVes(totalesRecargas.montoBase) },
+                { etiqueta: "Total cobrado", valor: formatearVes(totalesRecargas.totalCobrado) },
+                { etiqueta: "Ganancia neta", valor: formatearVes(totalesRecargas.ganancia) },
+              ],
+            })
+          }
+        />
+        <Indicador
+          Icono={Printer}
+          etiqueta="Papelería / Impresiones"
+          valor={formatearVes(totalesImpresiones.totalVes)}
+          detalle={`${formatearNumero(totalesImpresiones.paginas)} páginas · ganancia ${formatearVes(totalesImpresiones.gananciaVes)}`}
+          tono="violeta"
+          onClick={() =>
+            setDetalleMetrica({
+              titulo: "Reporte de impresiones y copias",
+              descripcion: "Servicios de impresiones y copias prestados en el período.",
+              resumen: [
+                { etiqueta: "Operaciones", valor: formatearNumero(totalesImpresiones.cantidad) },
+                { etiqueta: "Páginas totales", valor: formatearNumero(totalesImpresiones.paginas) },
+                { etiqueta: "Páginas B/N", valor: formatearNumero(totalesImpresiones.bnPaginas) },
+                { etiqueta: "Páginas Color", valor: formatearNumero(totalesImpresiones.colorPaginas) },
+                { etiqueta: "Total cobrado", valor: formatearVes(totalesImpresiones.totalVes) },
+                { etiqueta: "Ganancia neta", valor: formatearVes(totalesImpresiones.gananciaVes) },
               ],
             })
           }

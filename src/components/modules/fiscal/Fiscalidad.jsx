@@ -27,6 +27,9 @@ import { useSesion } from "@/context/SesionContext";
 import Tarjeta from "@/components/ui/Tarjeta";
 import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
+import { listarImpresiones } from "@/lib/db/impresiones";
+import { resumirRecargas } from "@/lib/utilidades/recargas";
+import { resumirImpresiones, etiquetaTipoImpresion, etiquetaModoImpresion, etiquetaEstadoImpresion } from "@/lib/utilidades/impresiones";
 import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import ModalDetalleMetrica from "@/components/ui/ModalDetalleMetrica";
@@ -45,6 +48,9 @@ export default function Fiscalidad() {
   ) || [];
 
   const compras = useLiveQuery(() => (db ? db.compras.orderBy("fecha").reverse().toArray() : []), [], []) || [];
+  const recargas = useLiveQuery(() => (db ? db.recargas.toArray() : []), [], []) || [];
+  const impresiones = useLiveQuery(() => listarImpresiones(), [], []) || [];
+  const [tabFiscal, setTabFiscal] = useState("ventas");
 
   const abonos = useLiveQuery(() => (db ? db.abonos.toArray() : []), [], []) || [];
   const ajustesLocales = useLiveQuery(
@@ -150,6 +156,29 @@ export default function Fiscalidad() {
   }, [compras, fechaInicio, fechaFin]);
 
   const resumenCompras = useMemo(() => resumirCompras(comprasFiltradas), [comprasFiltradas]);
+
+  const recargasFiltradas = useMemo(() => {
+    return recargas.filter((r) => {
+      if (!r.fecha) return true;
+      const f = r.fecha.slice(0, 10);
+      if (fechaInicio && f < fechaInicio) return false;
+      if (fechaFin && f > fechaFin) return false;
+      return true;
+    });
+  }, [recargas, fechaInicio, fechaFin]);
+
+  const impresionesFiltradas = useMemo(() => {
+    return impresiones.filter((i) => {
+      if (!i.fecha) return true;
+      const f = i.fecha.slice(0, 10);
+      if (fechaInicio && f < fechaInicio) return false;
+      if (fechaFin && f > fechaFin) return false;
+      return true;
+    });
+  }, [impresiones, fechaInicio, fechaFin]);
+
+  const resumenRecargasPeriodo = useMemo(() => resumirRecargas(recargasFiltradas), [recargasFiltradas]);
+  const resumenImpresionesPeriodo = useMemo(() => resumirImpresiones(impresionesFiltradas), [impresionesFiltradas]);
   const ventasPorId = useMemo(
     () => new Map(ventas.map((venta) => [venta.id, venta])),
     [ventas]
@@ -933,91 +962,159 @@ export default function Fiscalidad() {
         ) : null}
       </Tarjeta>
 
-      {documentosFiscales.length === 0 ? (
+      {documentosFiscales.length === 0 && recargasFiltradas.length === 0 && impresionesFiltradas.length === 0 ? (
         <EstadoVacio
           icono={FileText}
           titulo="Sin registros fiscales en este rango"
-          descripcion="No se encontraron comprobantes o ventas para las fechas seleccionadas."
+          descripcion="No se encontraron comprobantes, ventas, recargas o impresiones para las fechas seleccionadas."
         />
       ) : (
         <Tarjeta className="p-4">
-          <h3 className="text-sm font-bold mb-3">Detalle de comprobantes en el período</h3>
-          <div className="space-y-2">
-            {documentosFiscales.slice(0, 30).map((item) => {
-              const ventaAsociada = Array.isArray(item.items)
-                ? item
-                : item.ventaId
-                  ? ventasPorId.get(item.ventaId)
-                  : null;
-              const tieneDeuda = Boolean(item.deudaId || ventaAsociada?.deudaId);
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0"
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-bold">Listados detallados en el período</h3>
+            <div className="inline-flex rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-0.5">
+              {[
+                { valor: "ventas", etiqueta: `Ventas (${documentosFiscales.length})` },
+                { valor: "recargas", etiqueta: `Recargas (${recargasFiltradas.length})` },
+                { valor: "impresiones", etiqueta: `Papelería (${impresionesFiltradas.length})` },
+              ].map((t) => (
+                <button
+                  key={t.valor}
+                  type="button"
+                  onClick={() => setTabFiscal(t.valor)}
+                  className={[
+                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                    tabFiscal === t.valor
+                      ? "bg-[var(--superficie)] text-[var(--texto)] shadow-sm"
+                      : "text-[var(--texto-suave)] hover:text-[var(--texto)]",
+                  ].join(" ")}
                 >
-                  <div>
-                    <p className="font-semibold">{item.numeroFactura || item.codigo || "Comprobante local"}</p>
-                    <p className="text-[10px] text-[var(--texto-suave)]">{item.fecha}</p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
-                      {item.tipo || "venta"}
-                    </span>
-                    {tieneDeuda ? (
-                      <span className="rounded-full bg-[var(--advertencia-suave)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--advertencia)]">
-                        Deuda
-                      </span>
-                    ) : null}
-                    <span className="font-semibold">
-                      {Number(item.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
-                    </span>
-                    <div className="flex items-center gap-0.5">
-                      <Boton
-                        variante="fantasma"
-                        tamano="icono"
-                        title="Ver detalle de la factura"
-                        onClick={() => abrirDetalleFactura(item)}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Boton>
-                      <Boton
-                        variante="fantasma"
-                        tamano="icono"
-                        title="Ver ticket 58mm"
-                        onClick={() => abrirTicketFactura(item)}
-                      >
-                        <ScrollText className="h-4 w-4" />
-                      </Boton>
-                      <Boton
-                        variante="fantasma"
-                        tamano="icono"
-                        title="Gestionar factura"
-                        onClick={() => abrirGestion(item)}
-                      >
-                        <Settings2 className="h-4 w-4" />
-                      </Boton>
-                      <Boton
-                        variante="fantasma"
-                        tamano="icono"
-                        title="Cancelar ticket"
-                        onClick={() => abrirAccionTicket(item, "cancelar")}
-                      >
-                        <Ban className="h-4 w-4" />
-                      </Boton>
-                      <Boton
-                        variante="fantasma"
-                        tamano="icono"
-                        title="Eliminar ticket"
-                        onClick={() => abrirAccionTicket(item, "eliminar")}
-                      >
-                        <Trash2 className="h-4 w-4 text-[var(--peligro)]" />
-                      </Boton>
+                  {t.etiqueta}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {tabFiscal === "ventas" ? (
+            documentosFiscales.length === 0 ? (
+              <EstadoVacio titulo="Sin ventas en este rango" descripcion="No se encontraron comprobantes o ventas." />
+            ) : (
+              <div className="space-y-2">
+                {documentosFiscales.slice(0, 30).map((item) => {
+                  const ventaAsociada = Array.isArray(item.items)
+                    ? item
+                    : item.ventaId
+                      ? ventasPorId.get(item.ventaId)
+                      : null;
+                  const tieneDeuda = Boolean(item.deudaId || ventaAsociada?.deudaId);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0"
+                    >
+                      <div>
+                        <p className="font-semibold">{item.numeroFactura || item.codigo || "Comprobante local"}</p>
+                        <p className="text-[10px] text-[var(--texto-suave)]">{item.fecha}</p>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
+                          {item.tipo || "venta"}
+                        </span>
+                        {tieneDeuda ? (
+                          <span className="rounded-full bg-[var(--advertencia-suave)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--advertencia)]">
+                            Deuda
+                          </span>
+                        ) : null}
+                        <span className="font-semibold">
+                          {Number(item.totalUsd || 0).toLocaleString("es-VE", { maximumFractionDigits: 2 })} USD
+                        </span>
+                        <div className="flex items-center gap-0.5">
+                          <Boton
+                            variante="fantasma"
+                            tamano="icono"
+                            title="Ver detalle de la factura"
+                            onClick={() => abrirDetalleFactura(item)}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Boton>
+                          <Boton
+                            variante="fantasma"
+                            tamano="icono"
+                            title="Ver ticket 58mm"
+                            onClick={() => abrirTicketFactura(item)}
+                          >
+                            <ScrollText className="h-4 w-4" />
+                          </Boton>
+                          <Boton
+                            variante="fantasma"
+                            tamano="icono"
+                            title="Gestionar factura"
+                            onClick={() => abrirGestion(item)}
+                          >
+                            <Settings2 className="h-4 w-4" />
+                          </Boton>
+                          <Boton
+                            variante="fantasma"
+                            tamano="icono"
+                            title="Cancelar ticket"
+                            onClick={() => abrirAccionTicket(item, "cancelar")}
+                          >
+                            <Ban className="h-4 w-4" />
+                          </Boton>
+                          <Boton
+                            variante="fantasma"
+                            tamano="icono"
+                            title="Eliminar ticket"
+                            onClick={() => abrirAccionTicket(item, "eliminar")}
+                          >
+                            <Trash2 className="h-4 w-4 text-[var(--peligro)]" />
+                          </Boton>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : tabFiscal === "recargas" ? (
+            recargasFiltradas.length === 0 ? (
+              <EstadoVacio titulo="Sin recargas en este rango" descripcion="No se encontraron recargas registradas." />
+            ) : (
+              <div className="space-y-2">
+                {recargasFiltradas.slice(0, 30).map((r) => (
+                  <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0">
+                    <div>
+                      <p className="font-semibold">{r.codigo} · {r.operadorNombre}</p>
+                      <p className="text-[10px] text-[var(--texto-suave)]">{formatearFechaHora(r.fecha)} {r.telefono ? `· ${r.telefono}` : ""}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Etiqueta variante={r.estado === "anulada" ? "peligro" : "exito"}>{r.estado}</Etiqueta>
+                      <span className="font-semibold">{formatearVes(r.totalCobrado)}</span>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            )
+          ) : (
+            impresionesFiltradas.length === 0 ? (
+              <EstadoVacio titulo="Sin impresiones/copias en este rango" descripcion="No se encontraron servicios de papelería registrados." />
+            ) : (
+              <div className="space-y-2">
+                {impresionesFiltradas.slice(0, 30).map((i) => (
+                  <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0">
+                    <div>
+                      <p className="font-semibold">{etiquetaTipoImpresion(i.tipo)} ({etiquetaModoImpresion(i.modo)}) - {i.cantidad} pág.</p>
+                      <p className="text-[10px] text-[var(--texto-suave)]">{formatearFechaHora(i.fecha)} {i.notas ? `· ${i.notas}` : ""}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Etiqueta variante={i.estado === "anulada" ? "peligro" : "exito"}>{etiquetaEstadoImpresion(i.estado)}</Etiqueta>
+                      <span className="font-semibold">{formatearVes(i.totalVes)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
         </Tarjeta>
       )}
 

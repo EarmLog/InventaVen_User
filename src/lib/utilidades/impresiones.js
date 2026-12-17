@@ -107,3 +107,70 @@ export function calcularImpresion({
     porcentajeIva: iva.porcentajeIva,
   };
 }
+
+export function etiquetaTipoImpresion(tipo) {
+  return tipo === "copia" ? "Copia" : "Impresión";
+}
+
+export function etiquetaModoImpresion(modo) {
+  return modo === "color" ? "Color" : "Blanco y negro";
+}
+
+export function etiquetaEstadoImpresion(estado) {
+  return estado === "anulada" ? "Anulada" : "Completada";
+}
+
+export function resumirImpresiones(registros = []) {
+  return registros.reduce(
+    (resumen, item) => {
+      if (item.estado === "anulada") {
+        resumen.anuladas += 1;
+        resumen.montoAnulado += Number(item.totalVes) || 0;
+        return resumen;
+      }
+      resumen.cantidad += 1;
+      resumen.paginas += Number(item.cantidad) || 0;
+      resumen.baseVes += Number(item.baseVes) || 0;
+      resumen.baseUsd += Number(item.baseUsd) || 0;
+      resumen.ivaVes += Number(item.ivaVes) || 0;
+      resumen.ivaUsd += Number(item.ivaUsd) || 0;
+      resumen.totalVes += Number(item.totalVes) || 0;
+      resumen.totalUsd += Number(item.totalUsd) || 0;
+      resumen.costoVes += Number(item.costoTotalVes) || 0;
+      resumen.costoUsd += Number(item.costoTotalUsd) || 0;
+      resumen.gananciaVes += Number(item.gananciaVes) || 0;
+      resumen.gananciaUsd += Number(item.gananciaUsd) || 0;
+      if (item.tipo === "copia") {
+        resumen.copiasPaginas += Number(item.cantidad) || 0;
+      } else {
+        resumen.impresionesPaginas += Number(item.cantidad) || 0;
+      }
+      if (item.modo === "color") {
+        resumen.colorPaginas += Number(item.cantidad) || 0;
+      } else {
+        resumen.bnPaginas += Number(item.cantidad) || 0;
+      }
+      return resumen;
+    },
+    {
+      cantidad: 0,
+      anuladas: 0,
+      paginas: 0,
+      montoAnulado: 0,
+      baseVes: 0,
+      baseUsd: 0,
+      ivaVes: 0,
+      ivaUsd: 0,
+      totalVes: 0,
+      totalUsd: 0,
+      costoVes: 0,
+      costoUsd: 0,
+      gananciaVes: 0,
+      gananciaUsd: 0,
+      copiasPaginas: 0,
+      impresionesPaginas: 0,
+      bnPaginas: 0,
+      colorPaginas: 0,
+    }
+  );
+}

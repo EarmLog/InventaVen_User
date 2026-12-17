@@ -100,6 +100,7 @@ export async function registrarImpresion({
     margen: calculo.margen,
     tasaUsd: Number(tasaUsd) || 0,
     notas: limpiarTexto(notas, 200),
+    estado: "completada",
     usuarioId,
     usuarioNombre: limpiarTexto(usuarioNombre, 120),
     fecha: ahora,
@@ -114,4 +115,38 @@ export async function registrarImpresion({
   });
 
   return registro;
+}
+
+export async function anularImpresion(
+  id,
+  { motivo = "", usuarioId = null, usuarioNombre = "" } = {}
+) {
+  validarBaseDatos();
+  const motivoLimpio = limpiarTexto(motivo, 300);
+  if (!motivoLimpio) throw new Error("Indica el motivo de la anulación.");
+  return db.transaction("rw", db.impresiones, db.ajustes, async () => {
+    const item = await db.impresiones.get(id);
+    if (!item) throw new Error("El registro de impresión no existe.");
+    if (item.estado === "anulada") {
+      throw new Error("Esta impresión ya fue anulada.");
+    }
+    const ahora = new Date().toISOString();
+    const actualizada = {
+      ...item,
+      estado: "anulada",
+      motivoAnulacion: motivoLimpio,
+      anuladaEn: ahora,
+      anuladaPor: usuarioId,
+      anuladaPorNombre: limpiarTexto(usuarioNombre, 120),
+      actualizadoEn: ahora,
+    };
+    await db.impresiones.put(actualizada);
+
+    const ajusteStock = await db.ajustes.get(CLAVES_IMPRESIONES.STOCK_HOJAS);
+    const stockActual = Math.max(0, limpiarNumero(ajusteStock?.valor, 0));
+    const nuevoStock = redondear(stockActual + Number(item.cantidad || 0));
+    await db.ajustes.put({ clave: CLAVES_IMPRESIONES.STOCK_HOJAS, valor: nuevoStock });
+
+    return actualizada;
+  });
 }
