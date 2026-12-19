@@ -3,6 +3,7 @@ export const NOMBRE_BASE_DATOS = "InventaVenDB";
 
 export const TIPOS_PAGO = [
   { valor: "efectivo", etiqueta: "Efectivo" },
+  { valor: "divisas", etiqueta: "Efectivo USD (Divisas)" },
   { valor: "tarjeta", etiqueta: "Tarjeta / Punto" },
   { valor: "biopago", etiqueta: "Biopago" },
   { valor: "pagomovil", etiqueta: "Pago Móvil" },

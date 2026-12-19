@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   Banknote,
   ChevronDown,
+  CircleDollarSign,
   CreditCard,
   Fingerprint,
   HandCoins,
@@ -32,6 +33,7 @@ import { formatearUsd, formatearVes, limpiarNumero, redondear } from "@/lib/util
 
 const ICONOS = {
   efectivo: Banknote,
+  divisas: CircleDollarSign,
   tarjeta: CreditCard,
   biopago: Fingerprint,
   pagomovil: Smartphone,
@@ -90,7 +92,7 @@ export default function ModalCobro({
   const metodoDeudaActivo =
     ajusteDeuda?.valor === true || ajusteDeuda?.valor === "true";
   const esDeuda = tipoPago === "deuda";
-  const esEfectivo = tipoPago === "efectivo";
+  const esEfectivo = tipoPago === "efectivo" || tipoPago === "divisas";
   const tasaUsada = Number(tasa) || 0;
   const cargoPuntoPct = Math.min(
     100,
@@ -190,14 +192,15 @@ export default function ModalCobro({
   }, [abierto]);
 
   useEffect(() => {
-    if (!abierto || metodoDeudaActivo || tipoPago !== "deuda") return;
-    setTipoPago("efectivo");
-  }, [abierto, metodoDeudaActivo, tipoPago]);
-
-  useEffect(() => {
     if (!abierto || modoDividido) return;
-    setMonto(String(redondear(totalCobrarVes)));
-  }, [abierto, totalCobrarVes, modoDividido]);
+    if (tipoPago === "divisas") {
+      setMoneda("USD");
+      setMonto(String(redondear(totalCobrarUsd)));
+    } else if (tipoPago === "efectivo") {
+      setMoneda("VES");
+      setMonto(String(redondear(totalCobrarVes)));
+    }
+  }, [tipoPago, totalCobrarUsd, totalCobrarVes, abierto, modoDividido]);
 
   const recibidoVes = useMemo(() => {
     const valor = limpiarNumero(monto, 0);
