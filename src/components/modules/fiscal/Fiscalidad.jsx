@@ -13,7 +13,7 @@ import {
 import { esVentaEnAnalisis } from "@/lib/utilidades/ventas";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import { calcularCierreCaja, fechaLocalISO } from "@/lib/utilidades/cierreCaja";
-import { formatearUsd, formatearVes } from "@/lib/utilidades/formato";
+import { formatearFechaHora, formatearUsd, formatearVes } from "@/lib/utilidades/formato";
 import { eliminarCompra } from "@/lib/db/repositorios";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
 import { exportarExcelReporte, exportarPdfReporte } from "@/lib/utilidades/exportar";

@@ -18,8 +18,17 @@ import {
   formatearVes,
 } from "@/lib/utilidades/formato";
 import { sufijoPrecioVenta } from "@/lib/utilidades/precios";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "@/lib/db/baseDatos";
+import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 
 export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
+  const ajusteMostrarUsd = useLiveQuery(
+    () => (db ? db.ajustes.get(CLAVES_AJUSTES.MOSTRAR_USD_TICKET) : null),
+    [],
+    null
+  );
+  const mostrarUsdTicket = Boolean(ajusteMostrarUsd?.valor);
   if (!venta) return null;
   const metodo = etiquetaMetodoPago(venta.tipoPago);
   const pagos = pagosDeVenta(venta);
@@ -177,9 +186,11 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
               <p className="text-lg font-bold">
                 {formatearVes(venta.totalCobradoVes ?? venta.totalVes)}
               </p>
-              <p className="text-[10px] text-slate-500">
-                Ref. {formatearUsd(venta.totalCobradoUsd ?? venta.totalUsd)}
-              </p>
+              {mostrarUsdTicket ? (
+                <p className="text-[10px] text-slate-500">
+                  Ref. {formatearUsd(venta.totalCobradoUsd ?? venta.totalUsd)}
+                </p>
+              ) : null}
             </div>
           </div>
           {pagos.length > 0 ? (
@@ -200,7 +211,7 @@ export default function ModalFactura({ abierto, venta, perfil, onCerrar }) {
                   </span>
                   <span className="font-semibold">
                     {pago.moneda === "USD"
-                      ? formatearUsd(pago.totalCobradoUsd)
+                      ? (mostrarUsdTicket ? formatearUsd(pago.totalCobradoUsd) : formatearVes(pago.totalCobradoVes))
                       : formatearVes(pago.totalCobradoVes)}
                   </span>
                 </div>

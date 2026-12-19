@@ -154,6 +154,7 @@ export default function PaginaConfiguracion() {
   const [actualizarSaldosDolar, setActualizarSaldosDolar] = useState(false);
   const [comisionCashea, setComisionCashea] = useState("0");
   const [ivaActivo, setIvaActivo] = useState(false);
+  const [mostrarUsdTicket, setMostrarUsdTicket] = useState(false);
   const [guardandoIva, setGuardandoIva] = useState(false);
   const [guardandoComision, setGuardandoComision] = useState(false);
   const [comisionRecargas, setComisionRecargas] = useState("20");
@@ -230,6 +231,7 @@ export default function PaginaConfiguracion() {
       String(Number(ajustes[CLAVES_AJUSTES.COMISION_CASHEA] ?? 0))
     );
     setIvaActivo(ajustes[CLAVES_AJUSTES.IVA_ACTIVO] === true);
+    setMostrarUsdTicket(Boolean(ajustes[CLAVES_AJUSTES.MOSTRAR_USD_TICKET]));
     setComisionRecargas(String(Number(ajustes[CLAVES_AJUSTES.COMISION_RECARGAS_PCT] ?? 20)));
     setCargoPunto(String(Number(ajustes[CLAVES_AJUSTES.CARGO_PUNTO_PCT] ?? 0)));
     setReservaIvaActiva(ajustes[CLAVES_AJUSTES.RESERVA_IVA_ACTIVA] === true);
@@ -353,6 +355,21 @@ export default function PaginaConfiguracion() {
       );
     } catch (error) {
       toast.error(error.message);
+    }
+  }
+
+  async function alternarMostrarUsdTicket(activo) {
+    try {
+      await guardarAjuste(CLAVES_AJUSTES.MOSTRAR_USD_TICKET, Boolean(activo));
+      setMostrarUsdTicket(Boolean(activo));
+      window.dispatchEvent(new Event("inventaven-ajustes"));
+      toast.success(
+        activo
+          ? "Se mostrarán los montos en USD (divisas) en tickets."
+          : "Los tickets muestran solo montos en Bolívares."
+      );
+    } catch (error) {
+      toast.error(error?.message || "No se pudo guardar la configuración.");
     }
   }
 
@@ -1061,6 +1078,12 @@ export default function PaginaConfiguracion() {
               descripcion={ivaActivo ? "El IVA se calculará en el cobro y se reflejará en tickets/reportes." : "El IVA está desactivado: no se calculará ni se cobrará en ninguna venta."}
               onCambio={(valor) => guardarIvaActivo(valor)}
               disabled={guardandoIva}
+            />
+            <Interruptor
+              activo={mostrarUsdTicket}
+              etiqueta="Mostrar montos en USD (divisas) en tickets"
+              descripcion={mostrarUsdTicket ? "Los tickets incluirán referencias en USD (Divisas) además de Bolívares." : "Los tickets muestran solo montos en Bolívares, cumpliendo con la normativa local."}
+              onCambio={(valor) => alternarMostrarUsdTicket(valor)}
             />
             <p className="-mt-2 text-[11px] text-[var(--texto-suave)]">Esta preferencia se guarda en tu cuenta (Supabase) y en este dispositivo.</p>
             <div className="border-t border-[var(--borde)] pt-4 grid gap-3 sm:grid-cols-2">

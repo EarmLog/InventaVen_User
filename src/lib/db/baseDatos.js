@@ -336,6 +336,7 @@ export async function asegurarDatosIniciales() {
     { clave: CLAVES_AJUSTES.TIENDA_HORA_APERTURA, valor: "" },
     { clave: CLAVES_AJUSTES.TIENDA_HORA_CIERRE, valor: "" },
     { clave: CLAVES_AJUSTES.TIENDA_MOSTRAR_STOCK, valor: false },
+    { clave: CLAVES_AJUSTES.MOSTRAR_USD_TICKET, valor: false },
     { clave: CLAVES_AJUSTES.MODO_CONEXION_ACTIVO, valor: true },
   ];
   const secuenciasIniciales = [

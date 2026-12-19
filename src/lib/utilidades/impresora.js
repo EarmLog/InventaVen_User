@@ -1,4 +1,6 @@
 import { formatearPeso, formatearUsd, formatearVes } from "./formato";
+import { db } from "@/lib/db/baseDatos";
+import { CLAVES_AJUSTES } from "@/lib/utilidades/constantes";
 import { etiquetaMetodoPago, pagosDeVenta } from "./ventas";
 
 export function construirTicketTermicoHTML(venta, negocio = {}, { autoImprimir = true } = {}) {
@@ -154,11 +156,23 @@ function escaparHtml(valor) {
     .replaceAll("'", "&#39;");
 }
 
+async function leerMostrarUsdTicket() {
+  try {
+    if (!db) return false;
+    const ajuste = await db.ajustes.get(CLAVES_AJUSTES.MOSTRAR_USD_TICKET);
+    return Boolean(ajuste?.valor);
+  } catch {
+    return false;
+  }
+}
+
 export async function imprimirComprobanteCompra(compra, negocio = {}) {
   const ventanaImpresion = window.open("", "_blank", "width=340,height=650");
   if (!ventanaImpresion) {
     throw new Error("Permite las ventanas emergentes (pop-ups) para imprimir el comprobante.");
   }
+
+  const mostrarUsd = await leerMostrarUsdTicket();
 
   const items = Array.isArray(compra.items) && compra.items.length > 0
     ? compra.items
@@ -184,6 +198,15 @@ export async function imprimirComprobanteCompra(compra, negocio = {}) {
       const unitarioVes =
         Number(item.precioUnitarioVes ?? item.precioCompraVes) ||
         (cantidad > 0 ? totalVes / cantidad : 0);
+      if (!mostrarUsd) {
+        return `
+          <tr>
+            <td>${escaparHtml(item.nombre || item.productoNombre || "Compra")}</td>
+            <td class="text-right">${escaparHtml(cantidad)}</td>
+            <td class="text-right">${formatearVes(totalVes)}</td>
+          </tr>
+        `;
+      }
       return `
         <tr>
           <td>${escaparHtml(item.nombre || item.productoNombre || "Compra")}</td>
@@ -210,6 +233,46 @@ export async function imprimirComprobanteCompra(compra, negocio = {}) {
   const igtfUsd = Number(compra.igtfUsd) || 0;
   const igtfVes = Number(compra.igtfVes) || 0;
   const fecha = compra.fecha ? new Date(compra.fecha) : new Date();
+
+  const encabezadoTabla = mostrarUsd
+    ? `<thead>
+    <tr>
+      <th>Producto</th>
+      <th class="text-right">Cant.</th>
+      <th class="text-right">P. USD</th>
+      <th class="text-right">Total</th>
+    </tr>
+  </thead>`
+    : `<thead>
+    <tr>
+      <th>Producto</th>
+      <th class="text-right">Cant.</th>
+      <th class="text-right">Total</th>
+    </tr>
+  </thead>`;
+
+  const bloqueResumen = mostrarUsd
+    ? `<div class="separador">
+    <div class="flex"><span>BASE IMPONIBLE:</span><span>${formatearUsd(baseUsd)}</span></div>
+    <div class="flex"><span>IVA:</span><span>${formatearUsd(ivaUsd)}</span></div>
+    <div class="flex"><span>IGTF:</span><span>${formatearUsd(igtfUsd)}</span></div>
+    <div class="flex font-bold"><span>TOTAL USD:</span><span>${formatearUsd(totalUsd)}</span></div>
+    <div class="flex"><span>TOTAL Bs:</span><span>${formatearVes(totalVes)}</span></div>
+    <div class="flex" style="color: #444;">
+      <span>Base / IVA / IGTF Bs:</span>
+      <span>${formatearVes(baseVes)} / ${formatearVes(ivaVes)} / ${formatearVes(igtfVes)}</span>
+    </div>
+  </div>`
+    : `<div class="separador">
+    <div class="flex"><span>BASE IMPONIBLE:</span><span>${formatearVes(baseVes)}</span></div>
+    <div class="flex"><span>IVA:</span><span>${formatearVes(ivaVes)}</span></div>
+    <div class="flex"><span>IGTF:</span><span>${formatearVes(igtfVes)}</span></div>
+    <div class="flex"><span>TOTAL Bs:</span><span>${formatearVes(totalVes)}</span></div>
+    <div class="flex" style="color: #444;">
+      <span>Base / IVA / IGTF Bs:</span>
+      <span>${formatearVes(baseVes)} / ${formatearVes(ivaVes)} / ${formatearVes(igtfVes)}</span>
+    </div>
+  </div>`;
 
   const html = `<!DOCTYPE html>
 <html lang="es">
@@ -261,27 +324,10 @@ export async function imprimirComprobanteCompra(compra, negocio = {}) {
     <div class="flex"><span>CAJA:</span><span>${escaparHtml(negocio.caja || "POS")}</span></div>
   </div>
   <table>
-    <thead>
-      <tr>
-        <th>Producto</th>
-        <th class="text-right">Cant.</th>
-        <th class="text-right">P. USD</th>
-        <th class="text-right">Total</th>
-      </tr>
-    </thead>
+    ${encabezadoTabla}
     <tbody>${filas}</tbody>
   </table>
-  <div class="separador">
-    <div class="flex"><span>BASE IMPONIBLE:</span><span>${formatearUsd(baseUsd)}</span></div>
-    <div class="flex"><span>IVA:</span><span>${formatearUsd(ivaUsd)}</span></div>
-    <div class="flex"><span>IGTF:</span><span>${formatearUsd(igtfUsd)}</span></div>
-    <div class="flex font-bold"><span>TOTAL USD:</span><span>${formatearUsd(totalUsd)}</span></div>
-    <div class="flex"><span>TOTAL Bs:</span><span>${formatearVes(totalVes)}</span></div>
-    <div class="flex" style="color: #444;">
-      <span>Base / IVA / IGTF Bs:</span>
-      <span>${formatearVes(baseVes)} / ${formatearVes(ivaVes)} / ${formatearVes(igtfVes)}</span>
-    </div>
-  </div>
+  ${bloqueResumen}
   <div class="text-center" style="margin-top: 10px; font-size: 10px;">
     <div>--------------------------</div>
     <div>Documento interno de compra</div>

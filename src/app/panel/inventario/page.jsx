@@ -381,10 +381,10 @@ function ContenidoInventario() {
             <PackageOpen className="h-4 w-4" />
             Papelería/Impresiones
           </Boton>
-          <Boton variante="secundario" onClick={() => setModalRecargasConfig(true)}>
-            <RefreshCw className="h-4 w-4" />
-            Recargas
-          </Boton>
+           <Boton variante="secundario" onClick={() => setModalRecargasConfig(true)}>
+             <RefreshCw className="h-4 w-4" />
+             Config. recargas
+           </Boton>
           <Boton variante="secundario" onClick={() => setModalDuplicados(true)}>
             <Files className="h-4 w-4" />
             Duplicados
