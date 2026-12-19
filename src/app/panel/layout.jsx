@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, Loader2 } from "lucide-react";
+import { Boxes, Loader2, Lock, MessageCircle, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { ProveedorTasa, useTasa } from "@/context/TasaContext";
 import { useConfiguracion } from "@/context/ConfiguracionContext";
@@ -44,7 +44,7 @@ function PantallaCargando({ texto = "Preparando tu panel..." }) {
 
 function ContenidoPanel({ children }) {
   const router = useRouter();
-  const { sesion, perfil, cargandoPerfil, refrescarPerfil } = useSesion();
+  const { sesion, perfil, cargandoPerfil, refrescarPerfil, cerrarSesion } = useSesion();
   const { tasa } = useTasa();
   const { listo, recargar } = useConfiguracion();
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -321,6 +321,59 @@ function ContenidoPanel({ children }) {
   if (sesion === null) return <PantallaCargando texto="Redirigiendo al inicio de sesión..." />;
   if (!perfil && cargandoPerfil) return <PantallaCargando texto="Cargando tu licencia..." />;
   if (!baseLista) return <PantallaCargando texto="Preparando la base de datos local..." />;
+
+  if (perfil?.bloqueado) {
+    const telefono = "04243447402";
+    const mensajeWa = encodeURIComponent(
+      `Hola, mi cuenta de InventaVen (${perfil?.nombreNegocio || "Mi negocio"} - ${perfil?.correo || ""}) ha sido bloqueada y deseo reportar el pago para la reactivación.`
+    );
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+        <div className="w-full max-w-md rounded-3xl border border-rose-200 bg-white p-6 shadow-2xl text-center space-y-4">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+            <Lock className="h-8 w-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Cuenta Bloqueada</h2>
+            <p className="mt-1 text-xs text-slate-600">
+              El acceso a tu sistema ha sido suspendido temporalmente por el administrador debido a días vencidos o falta de reporte de pago.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left text-xs text-amber-900 space-y-1.5">
+            <p className="font-semibold uppercase tracking-wide">¿Cómo reactivar tu cuenta?</p>
+            <p>1. Realiza el pago correspondiente.</p>
+            <p>2. Envía la captura del pago por WhatsApp al número oficial:</p>
+            <p className="font-bold text-sm text-slate-900 mt-1">📱 0424 344 7402</p>
+            <p className="text-[11px] text-amber-800 mt-1">
+              Incluye en el mensaje el nombre de tu negocio, correo o cédula.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 pt-2">
+            <a
+              href={`https://wa.me/58${telefono.slice(1)}?text=${mensajeWa}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Reportar pago por WhatsApp (0424 344 7402)
+            </a>
+            <button
+              type="button"
+              onClick={async () => {
+                await cerrarSesion();
+                router.replace("/login");
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+            >
+              <LogOut className="h-4 w-4" />
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const perfilSeguro =
     perfil || {

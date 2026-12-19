@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
 import { esVentaReportada } from "@/lib/utilidades/ventas";
+import ModalRecargaLicencia from "@/components/modules/pos/ModalRecargaLicencia";
 
 const ENLACES = [
   { href: "/panel", etiqueta: "Panel", Icono: LayoutDashboard },
@@ -40,6 +42,7 @@ const ENLACES = [
 function Contenido({ perfil, alNavegar, compacta = false, onAlternarCompacta }) {
   const pathname = usePathname();
   const dias = Number(perfil?.diasLicencia ?? 0);
+  const [modalRecargaAbierto, setModalRecargaAbierto] = useState(false);
   const pendientes =
     useLiveQuery(
       () =>
@@ -180,38 +183,51 @@ function Contenido({ perfil, alNavegar, compacta = false, onAlternarCompacta }) 
       ) : null}
 
       {compacta ? null : (
-        <div className="m-3 rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3.5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck
-              className={[
-                "h-4 w-4",
-                dias > 0 ? "text-[var(--primario)]" : "text-[var(--peligro)]",
-              ].join(" ")}
-            />
-            <p className="text-xs font-semibold text-[var(--texto)]">
-              {dias > 0 ? `Licencia activa` : "Licencia vencida"}
+        <>
+          <button
+            type="button"
+            onClick={() => setModalRecargaAbierto(true)}
+            className="m-3 block w-[calc(100%-1.5rem)] text-left rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3.5 transition hover:border-[var(--primario)]/50 hover:bg-[var(--superficie-3)] cursor-pointer shadow-sm group"
+            title="Haz clic para reportar pago y renovar licencia"
+          >
+            <div className="flex items-center gap-2">
+              <ShieldCheck
+                className={[
+                  "h-4 w-4 group-hover:scale-110 transition",
+                  dias > 0 ? "text-[var(--primario)]" : "text-[var(--peligro)]",
+                ].join(" ")}
+              />
+              <p className="text-xs font-semibold text-[var(--texto)]">
+                {dias > 0 ? `Licencia activa` : "Licencia vencida"}
+              </p>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--texto-suave)]">
+              {dias > 0
+                ? `Te quedan ${dias} día${dias === 1 ? "" : "s"} de licencia.`
+                : "Haz clic aquí para renovar o reportar pago."}
             </p>
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-[var(--texto-suave)]">
-            {dias > 0
-              ? `Te quedan ${dias} día${dias === 1 ? "" : "s"} de licencia.`
-              : "Tu licencia está en cero. Puedes seguir usando la app."}
-          </p>
-          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--superficie-3)]">
-            <div
-              className={[
-                "h-full rounded-full transition-all",
-                dias > 0 ? "bg-[var(--primario)]" : "bg-[var(--peligro)]",
-              ].join(" ")}
-              style={{
-                width: `${Math.min(100, Math.max(4, (dias / 30) * 100))}%`,
-              }}
-            />
-          </div>
-          <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
-            Inventario y ventas guardados en este dispositivo.
-          </p>
-        </div>
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--superficie-3)]">
+              <div
+                className={[
+                  "h-full rounded-full transition-all",
+                  dias > 0 ? "bg-[var(--primario)]" : "bg-[var(--peligro)]",
+                ].join(" ")}
+                style={{
+                  width: `${Math.min(100, Math.max(4, (dias / 30) * 100))}%`,
+                }}
+              />
+            </div>
+            <p className="mt-2 text-[10px] text-[var(--texto-tenue)]">
+              Inventario y ventas guardados en este dispositivo.
+            </p>
+          </button>
+
+          <ModalRecargaLicencia
+            abierto={modalRecargaAbierto}
+            perfil={perfil}
+            onCerrar={() => setModalRecargaAbierto(false)}
+          />
+        </>
       )}
     </div>
   );

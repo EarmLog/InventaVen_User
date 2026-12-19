@@ -9,6 +9,7 @@ import {
   DollarSign,
   LogOut,
   Menu,
+  MessageCircle,
   Moon,
   RefreshCw,
   Settings,
@@ -19,6 +20,7 @@ import { useSesion } from "@/context/SesionContext";
 import { useTasa } from "@/context/TasaContext";
 import { useTema } from "@/context/TemaContext";
 import InterruptorConexion from "@/components/ui/InterruptorConexion";
+import ModalRecargaLicencia from "@/components/modules/pos/ModalRecargaLicencia";
 import { formatearFechaHora, formatearVes } from "@/lib/utilidades/formato";
 
 const TITULOS = {
@@ -49,6 +51,7 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
   const { tema, alternarTema } = useTema();
   const { tasa, fechaTasa, cargandoTasa, errorTasa, refrescarTasa } = useTasa();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [modalRecargaAbierto, setModalRecargaAbierto] = useState(false);
   const contenedorMenu = useRef(null);
 
   useEffect(() => {
@@ -123,18 +126,20 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
 
         <InterruptorConexion />
 
-        <div
+        <button
+          type="button"
+          onClick={() => setModalRecargaAbierto(true)}
           className={[
-            "hidden items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold md:flex",
+            "hidden items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold md:flex transition cursor-pointer hover:opacity-80 shadow-sm",
             dias > 0
               ? "border-[var(--borde)] bg-[var(--superficie-2)] text-[var(--texto)]"
               : "border-[var(--peligro)]/30 bg-[var(--peligro-suave)] text-[var(--peligro)]",
           ].join(" ")}
-          title={perfil?.fechaVencimiento ? `Vence: ${formatearFechaHora(perfil.fechaVencimiento)}` : ""}
+          title="Haz clic para reportar pago y renovar licencia"
         >
           <CalendarClock className="h-3.5 w-3.5" />
           {dias > 0 ? `${dias} día${dias === 1 ? "" : "s"}` : "Vencida"}
-        </div>
+        </button>
 
         <button
           type="button"
@@ -181,6 +186,17 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
                 type="button"
                 onClick={() => {
                   setMenuAbierto(false);
+                  setModalRecargaAbierto(true);
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-[var(--primario-fuerte)] hover:bg-[var(--primario-suave)]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Renovar / Reportar pago
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuAbierto(false);
                   router.push("/panel/configuracion");
                 }}
                 className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-medium text-[var(--texto-suave)] hover:bg-[var(--superficie-2)] hover:text-[var(--texto)]"
@@ -207,6 +223,12 @@ export default function BarraSuperior({ onAbrirMenu, perfil }) {
           {errorTasa ? " (tasa guardada)" : ""}
         </div>
       ) : null}
+
+      <ModalRecargaLicencia
+        abierto={modalRecargaAbierto}
+        perfil={perfil}
+        onCerrar={() => setModalRecargaAbierto(false)}
+      />
     </header>
   );
 }
