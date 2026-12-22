@@ -366,8 +366,8 @@ export default function ModalCobro({
       });
       toast.success(
         esDeuda
-          ? `Deuda ${venta.numeroFactura} registrada.`
-          : `Venta ${venta.numeroFactura} registrada.`
+          ? `Deuda ${venta.numeroFactura} registrada y facturada con éxito.`
+          : `Venta ${venta.numeroFactura} registrada y guardada en facturación correctamente.`
       );
       onVenta?.(venta);
       onCerrar?.();

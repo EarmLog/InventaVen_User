@@ -66,7 +66,7 @@ export default function RootLayout({ children }) {
                 <SesionImpersonada />
                 {children}
                 <Toaster
-                  position="top-right"
+                  position="bottom-right"
                   richColors
                   toastOptions={{ style: { borderRadius: "12px" } }}
                 />

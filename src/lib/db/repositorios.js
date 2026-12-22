@@ -1,4 +1,5 @@
 import { db } from "./baseDatos";
+import { toast } from "sonner";
 import {
   SECUENCIAS,
   CLAVES_AJUSTES,
@@ -703,6 +704,9 @@ export async function reconciliarFacturasFiscalesFaltantes() {
       await db.facturasFiscales.put(construirFacturaFiscalVenta(venta, rifNegocio));
     }
   });
+  if (typeof window !== "undefined") {
+    toast.success(`Se han recuperado e integrado ${faltantes.length} venta(s) sin comprobante a la facturación.`);
+  }
   return faltantes.length;
 }
 
