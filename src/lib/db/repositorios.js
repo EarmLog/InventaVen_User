@@ -1,5 +1,4 @@
 import { db } from "./baseDatos";
-import { toast } from "sonner";
 import {
   SECUENCIAS,
   CLAVES_AJUSTES,
@@ -666,6 +665,7 @@ export async function trasladarTodoStock({
 
 function construirFacturaFiscalVenta(venta, rifNegocio = "") {
   const comprobante = construirComprobanteFiscal(venta, "venta");
+  const ahora = new Date().toISOString();
   return {
     ...comprobante,
     id: venta.id ? `fiscal-${venta.id}` : generarId(),
@@ -673,6 +673,8 @@ function construirFacturaFiscalVenta(venta, rifNegocio = "") {
     estado: "enviada",
     registroMaquina: "MAQ-0001",
     negocioRif: String(rifNegocio || ""),
+    createdAt: venta.creadoEn || ahora,
+    updatedAt: venta.actualizadoEn || ahora,
   };
 }
 
@@ -704,9 +706,6 @@ export async function reconciliarFacturasFiscalesFaltantes() {
       await db.facturasFiscales.put(construirFacturaFiscalVenta(venta, rifNegocio));
     }
   });
-  if (typeof window !== "undefined") {
-    toast.success(`Se han recuperado e integrado ${faltantes.length} venta(s) sin comprobante a la facturación.`);
-  }
   return faltantes.length;
 }
 
