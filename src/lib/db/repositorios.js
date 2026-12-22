@@ -663,6 +663,49 @@ export async function trasladarTodoStock({
   return resultado;
 }
 
+function construirFacturaFiscalVenta(venta, rifNegocio = "") {
+  const comprobante = construirComprobanteFiscal(venta, "venta");
+  return {
+    ...comprobante,
+    id: venta.id ? `fiscal-${venta.id}` : generarId(),
+    nivel: "B",
+    estado: "enviada",
+    registroMaquina: "MAQ-0001",
+    negocioRif: String(rifNegocio || ""),
+  };
+}
+
+export async function reconciliarFacturasFiscalesFaltantes() {
+  validarBaseDatos();
+  const [ventas, facturas, ajustes] = await Promise.all([
+    db.ventas.toArray(),
+    db.facturasFiscales.toArray(),
+    obtenerAjustes(),
+  ]);
+  const facturasPorVenta = new Set(
+    facturas.map((factura) => factura?.ventaId).filter(Boolean)
+  );
+  const rifNegocio = String(ajustes?.[CLAVES_AJUSTES.RIF_NEGOCIO] || "");
+  const faltantes = ventas.filter(
+    (venta) =>
+      venta?.estado === "completada" &&
+      venta?.id &&
+      !facturasPorVenta.has(venta.id)
+  );
+  if (!faltantes.length) return 0;
+  await db.transaction("rw", db.facturasFiscales, async () => {
+    for (const venta of faltantes) {
+      const existente = await db.facturasFiscales
+        .where("ventaId")
+        .equals(venta.id)
+        .first();
+      if (existente) continue;
+      await db.facturasFiscales.put(construirFacturaFiscalVenta(venta, rifNegocio));
+    }
+  });
+  return faltantes.length;
+}
+
 export async function registrarVenta({
   items,
   tipoPago = "efectivo",
@@ -701,6 +744,7 @@ export async function registrarVenta({
     100,
     Math.max(0, Number(ajustesVenta?.[CLAVES_AJUSTES.CARGO_PUNTO_PCT]) || 0)
   );
+  const rifNegocio = String(ajustesVenta?.[CLAVES_AJUSTES.RIF_NEGOCIO] || "");
   let idClienteDeuda = clienteId || cliente?.id || null;
 
   const venta = await db.transaction(
@@ -711,6 +755,8 @@ export async function registrarVenta({
     db.movimientos,
     db.clientes,
     db.deudas,
+    db.facturasFiscales,
+    db.auditorias,
     async () => {
       const ahora = new Date().toISOString();
       const ventaId = generarId();
@@ -1103,28 +1149,22 @@ export async function registrarVenta({
       }
 
       await db.ventas.add(venta);
+      await db.facturasFiscales.put(construirFacturaFiscalVenta(venta, rifNegocio));
+      await db.auditorias.add({
+        id: generarId(),
+        usuarioId: null,
+        accion: "registrar_venta",
+        entidad: "venta",
+        entidadId: venta.id,
+        fecha: ahora,
+        detalle: `${venta.numeroFactura} por $${Number(venta.totalUsd || 0).toFixed(2)}${
+          venta.esCredito ? " (crédito)" : ""
+        }.`,
+      });
       return venta;
     }
   );
 
-  const comprobante = construirComprobanteFiscal(venta, "venta");
-  const ajustesLocales = await obtenerAjustes();
-  await guardarFacturaFiscal({
-    ...comprobante,
-    nivel: "B",
-    estado: "enviada",
-    registroMaquina: "MAQ-0001",
-    negocioRif: String(ajustesLocales?.[CLAVES_AJUSTES.RIF_NEGOCIO] || ""),
-  });
-
-  await registrarAuditoriaSegura({
-    accion: "registrar_venta",
-    entidad: "venta",
-    entidadId: venta.id,
-    detalle: `${venta.numeroFactura} por $${Number(venta.totalUsd || 0).toFixed(2)}${
-      venta.esCredito ? " (crédito)" : ""
-    }.`,
-  });
   return venta;
 }
 

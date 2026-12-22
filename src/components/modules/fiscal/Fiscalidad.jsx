@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { FileText, Download, Filter, Calendar, Send, Printer, Trash2, Eye, ScrollText, Settings2, Ban } from "lucide-react";
 import { db } from "@/lib/db/baseDatos";
@@ -14,7 +14,7 @@ import { esVentaEnAnalisis } from "@/lib/utilidades/ventas";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import { calcularCierreCaja, fechaLocalISO } from "@/lib/utilidades/cierreCaja";
 import { formatearFechaHora, formatearUsd, formatearVes } from "@/lib/utilidades/formato";
-import { eliminarCompra } from "@/lib/db/repositorios";
+import { eliminarCompra, reconciliarFacturasFiscalesFaltantes } from "@/lib/db/repositorios";
 import { imprimirComprobanteCompra } from "@/lib/utilidades/impresora";
 import { exportarExcelReporte, exportarPdfReporte } from "@/lib/utilidades/exportar";
 import {
@@ -177,6 +177,10 @@ export default function Fiscalidad() {
     });
   }, [impresiones, fechaInicio, fechaFin]);
 
+  useEffect(() => {
+    reconciliarFacturasFiscalesFaltantes().catch(() => null);
+  }, [ventas.length]);
+
   const resumenRecargasPeriodo = useMemo(() => resumirRecargas(recargasFiltradas), [recargasFiltradas]);
   const resumenImpresionesPeriodo = useMemo(() => resumirImpresiones(impresionesFiltradas), [impresionesFiltradas]);
   const ventasPorId = useMemo(
@@ -184,6 +188,10 @@ export default function Fiscalidad() {
     [ventas]
   );
 
+  const ventasValidas = useMemo(
+    () => ventasFiltradas.filter((venta) => esComprobanteFiscal(venta)),
+    [ventasFiltradas]
+  );
   const facturasValidas = useMemo(
     () =>
       facturasFiltradas.filter((factura) => {
@@ -193,9 +201,45 @@ export default function Fiscalidad() {
       }),
     [facturasFiltradas, ventasPorId]
   );
-  const ventasValidas = useMemo(
-    () => ventasFiltradas.filter((venta) => esComprobanteFiscal(venta)),
-    [ventasFiltradas]
+  const facturasPorVentaId = useMemo(() => {
+    const mapa = new Map();
+    facturas.forEach((factura) => {
+      if (!factura?.ventaId) return;
+      const actual = mapa.get(factura.ventaId);
+      if (!actual || String(factura.fecha || "") >= String(actual.fecha || "")) {
+        mapa.set(factura.ventaId, factura);
+      }
+    });
+    return mapa;
+  }, [facturas]);
+
+  const documentosFiscales = useMemo(
+    () =>
+      ventasValidas
+        .map((venta) => {
+          const factura = facturasPorVentaId.get(venta.id);
+          return {
+            ...(factura || {}),
+            ...venta,
+            ventaId: venta.id,
+            facturaId: factura?.id || null,
+            numeroFactura: venta.numeroFactura || factura?.numeroFactura || null,
+            numeroControl: factura?.numeroControl || null,
+            fecha: venta.fecha || factura?.fecha || null,
+            tipo: factura?.tipo || "venta",
+            estadoFiscal: factura?.estado || (factura ? "emitido" : "sin_comprobante"),
+            baseImponibleVes: Number(venta.baseVes || factura?.baseImponibleVes || 0),
+            baseImponibleUsd: Number(venta.baseUsd || factura?.baseImponibleUsd || 0),
+            totalFiscalVes: Number(factura?.totalVes || venta.totalVes || 0),
+            totalFiscalUsd: Number(factura?.totalUsd || venta.totalUsd || 0),
+          };
+        })
+        .sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || ""))),
+    [ventasValidas, facturasPorVentaId]
+  );
+  const ventasSinComprobante = useMemo(
+    () => documentosFiscales.filter((d) => d.estadoFiscal === "sin_comprobante").length,
+    [documentosFiscales]
   );
 
   const resumen = useMemo(() => resumirFacturacion(ventasValidas), [ventasValidas]);
@@ -203,41 +247,26 @@ export default function Fiscalidad() {
     () => resumirComprobantesFiscales(facturasValidas),
     [facturasValidas]
   );
-  const usaFacturas = facturasValidas.length > 0;
-  const resumenFiscal = usaFacturas ? resumenComprobantes : resumen;
-  const documentosFiscales = usaFacturas ? facturasValidas : ventasValidas;
+  const resumenFiscal = resumen;
   const periodoTexto = `${fechaInicio || "Inicio"} al ${fechaFin || "Hoy"}`;
 
   const filasReporte = useMemo(
     () =>
-      documentosFiscales.map((documento) =>
-        usaFacturas
-          ? [
-              documento.numeroFactura || "S/N",
-              documento.fecha ? documento.fecha.slice(0, 10) : "",
-              documento.tipo || "venta",
-              documento.estado || "emitido",
-              `${Number(documento.baseImponibleVes || 0).toFixed(2)} VES`,
-              `${Number(documento.ivaVes || 0).toFixed(2)} VES`,
-              `${Number(documento.totalVes || 0).toFixed(2)} VES`,
-              `${Number(documento.baseImponibleUsd || 0).toFixed(2)} USD`,
-              `${Number(documento.ivaUsd || 0).toFixed(2)} USD`,
-              `${Number(documento.totalUsd || 0).toFixed(2)} USD`,
-            ]
-          : [
-              documento.codigo || documento.id.slice(0, 8),
-              documento.fecha ? documento.fecha.slice(0, 10) : "",
-              "venta",
-              documento.estado || "completada",
-              `${Number(documento.baseVes || 0).toFixed(2)} VES`,
-              `${Number(documento.ivaVes || 0).toFixed(2)} VES`,
-              `${Number(documento.totalVes || 0).toFixed(2)} VES`,
-              `${Number(documento.baseUsd || 0).toFixed(2)} USD`,
-              `${Number(documento.ivaUsd || 0).toFixed(2)} USD`,
-              `${Number(documento.totalUsd || 0).toFixed(2)} USD`,
-            ]
-      ),
-    [documentosFiscales, usaFacturas]
+      documentosFiscales.map((documento) => [
+        documento.numeroFactura || "S/N",
+        documento.fecha ? documento.fecha.slice(0, 10) : "",
+        documento.tipo || "venta",
+        documento.estadoFiscal === "sin_comprobante"
+          ? "venta sin comprobante"
+          : documento.estadoFiscal || documento.estado || "completada",
+        `${Number(documento.baseImponibleVes || 0).toFixed(2)} VES`,
+        `${Number(documento.ivaVes || 0).toFixed(2)} VES`,
+        `${Number(documento.totalVes || documento.totalFiscalVes || 0).toFixed(2)} VES`,
+        `${Number(documento.baseImponibleUsd || 0).toFixed(2)} USD`,
+        `${Number(documento.ivaUsd || 0).toFixed(2)} USD`,
+        `${Number(documento.totalUsd || documento.totalFiscalUsd || 0).toFixed(2)} USD`,
+      ]),
+    [documentosFiscales]
   );
 
   const resumenReporte = useMemo(
@@ -497,33 +526,21 @@ export default function Fiscalidad() {
         return;
       }
 
-      const datosExportar = documentosFiscales.map((documento) =>
-        usaFacturas
-          ? {
-              "Comprobante": documento.numeroFactura || "S/N",
-              "Fecha": documento.fecha || "",
-              "Tipo": documento.tipo || "venta",
-              "Estado": documento.estado || "emitido",
-              "Base (VES)": documento.baseImponibleVes || 0,
-              "IVA (VES)": documento.ivaVes || 0,
-              "Total (VES)": documento.totalVes || 0,
-              "Base (USD)": documento.baseImponibleUsd || 0,
-              "IVA (USD)": documento.ivaUsd || 0,
-              "Total (USD)": documento.totalUsd || 0,
-            }
-          : {
-              "Comprobante": documento.codigo || documento.id,
-              "Fecha": documento.fecha || "",
-              "Tipo": "venta",
-              "Estado": documento.estado || "completada",
-              "Base (VES)": documento.baseVes || 0,
-              "IVA (VES)": documento.ivaVes || 0,
-              "Total (VES)": documento.totalVes || 0,
-              "Base (USD)": documento.baseUsd || 0,
-              "IVA (USD)": documento.ivaUsd || 0,
-              "Total (USD)": documento.totalUsd || 0,
-            }
-      );
+      const datosExportar = documentosFiscales.map((documento) => ({
+        "Comprobante": documento.numeroFactura || documento.codigo || "S/N",
+        "Fecha": documento.fecha || "",
+        "Tipo": documento.tipo || "venta",
+        "Estado":
+          documento.estadoFiscal === "sin_comprobante"
+            ? "venta sin comprobante"
+            : documento.estadoFiscal || documento.estado || "completada",
+        "Base (VES)": documento.baseImponibleVes || 0,
+        "IVA (VES)": documento.ivaVes || 0,
+        "Total (VES)": documento.totalVes || documento.totalFiscalVes || 0,
+        "Base (USD)": documento.baseImponibleUsd || 0,
+        "IVA (USD)": documento.ivaUsd || 0,
+        "Total (USD)": documento.totalUsd || documento.totalFiscalUsd || 0,
+      }));
 
       exportarExcelReporte(
         datosExportar,
@@ -1020,6 +1037,11 @@ export default function Fiscalidad() {
                         <span className="uppercase text-[10px] font-semibold text-[var(--texto-suave)]">
                           {item.tipo || "venta"}
                         </span>
+                        {item.estadoFiscal === "sin_comprobante" ? (
+                          <span className="rounded-full bg-[var(--peligro-suave)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--peligro)]">
+                            Sin comprobante
+                          </span>
+                        ) : null}
                         {tieneDeuda ? (
                           <span className="rounded-full bg-[var(--advertencia-suave)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--advertencia)]">
                             Deuda
