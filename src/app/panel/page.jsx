@@ -76,6 +76,19 @@ export default function PaginaPanel() {
   const totalHoyUsd = resumenHoy.totalUsd;
   const totalHoyVes = resumenHoy.totalVes;
   const gananciaHoyVes = resumenHoy.gananciaVes;
+
+  const hoyDate = new Date();
+  const nombreMes = hoyDate.toLocaleString("es-ES", { month: "long" });
+  const nombreMesCapitalizado = nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1);
+  const inicioMesStr = fechaParaInput(new Date(hoyDate.getFullYear(), hoyDate.getMonth(), 1));
+  const finMesStr = fechaParaInput(new Date(hoyDate.getFullYear(), hoyDate.getMonth() + 1, 0));
+
+  const ventasMes = ventasEnRango(ventasValidas, inicioMesStr, finMesStr);
+  const resumenMes = calcularTotales(ventasMes);
+  const totalMesUsd = resumenMes.totalUsd;
+  const totalMesVes = resumenMes.totalVes;
+  const gananciaMesVes = resumenMes.gananciaVes;
+
   const productosActivos = productos.filter((producto) => producto.activo !== false);
   const stockBajo = productosActivos.filter(
     (producto) => Number(producto.stock) <= Number(producto.stockMinimo || 0)
@@ -161,7 +174,7 @@ export default function PaginaPanel() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <TarjetaIndicador
           Icono={CircleDollarSign}
           etiqueta="Ventas de hoy"
@@ -182,12 +195,24 @@ export default function PaginaPanel() {
           onClick={() => setIndicador("ganancia")}
         />
         <TarjetaIndicador
-          Icono={Boxes}
-          etiqueta="Productos activos"
-          valor={formatearNumero(productosActivos.length)}
-          detalle={`${productos.reduce((total, producto) => total + (producto.variantes?.length || 0), 0)} variantes registradas`}
+          Icono={ReceiptText}
+          etiqueta={`Ventas de ${nombreMesCapitalizado}`}
+          valor={formatearVes(totalMesVes)}
+          detalle={`${ventasMes.length} venta${ventasMes.length === 1 ? "" : "s"} · ${formatearUsd(totalMesUsd)}`}
           tono="violeta"
-          onClick={() => setIndicador("productos")}
+          onClick={() => setIndicador("ventasMes")}
+        />
+        <TarjetaIndicador
+          Icono={TrendingUp}
+          etiqueta={`Ganancia de ${nombreMesCapitalizado}`}
+          valor={formatearVes(gananciaMesVes)}
+          detalle={
+            totalMesVes > 0
+              ? `${redondear((gananciaMesVes / totalMesVes) * 100)}% de margen`
+              : "Aún sin ventas este mes"
+          }
+          tono="verde"
+          onClick={() => setIndicador("gananciaMes")}
         />
         <TarjetaIndicador
           Icono={AlertTriangle}
@@ -406,10 +431,10 @@ export default function PaginaPanel() {
       </div>
 
       <ModalDetalleIndicador
-        abierto={["ventas", "ganancia", "productos", "stock"].includes(indicador)}
-        tipo={["ventas", "ganancia", "productos", "stock"].includes(indicador) ? indicador : "ventas"}
+        abierto={["ventas", "ganancia", "ventasMes", "gananciaMes", "productos", "stock"].includes(indicador)}
+        tipo={["ventas", "ganancia", "ventasMes", "gananciaMes", "productos", "stock"].includes(indicador) ? indicador : "ventas"}
         onCerrar={() => setIndicador(null)}
-        ventas={ventasHoy}
+        ventas={["ventasMes", "gananciaMes"].includes(indicador) ? ventasMes : ventasHoy}
         productos={productos}
       />
 

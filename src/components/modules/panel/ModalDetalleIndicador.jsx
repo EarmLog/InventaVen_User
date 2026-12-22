@@ -53,6 +53,16 @@ const CONFIG = {
     descripcion: "Ganancia bruta calculada con el costo de cada producto vendido.",
     enlace: { href: "/panel/analisis", texto: "Ver análisis completo" },
   },
+  ventasMes: {
+    titulo: "Ventas del mes",
+    descripcion: "Resumen de las facturas registradas durante el mes actual.",
+    enlace: { href: "/panel/analisis", texto: "Ver análisis completo" },
+  },
+  gananciaMes: {
+    titulo: "Ganancia del mes",
+    descripcion: "Ganancia bruta calculada para el mes actual.",
+    enlace: { href: "/panel/analisis", texto: "Ver análisis completo" },
+  },
   productos: {
     titulo: "Productos activos",
     descripcion: "Productos disponibles para la venta en tu inventario.",
@@ -414,7 +424,7 @@ export default function ModalDetalleIndicador({
         </Link>
       }
     >
-      {tipo === "ventas" ? (
+      {tipo === "ventas" || tipo === "ventasMes" ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Metrica
@@ -426,7 +436,7 @@ export default function ModalDetalleIndicador({
             <Metrica
               etiqueta="Facturas"
               valor={formatearNumero(resumen.facturas)}
-              detalle="Ventas válidas de hoy"
+              detalle={tipo === "ventasMes" ? "Ventas válidas del mes" : "Ventas válidas de hoy"}
             />
             <Metrica
               etiqueta="Ticket promedio"
@@ -483,7 +493,7 @@ export default function ModalDetalleIndicador({
         </div>
       ) : null}
 
-      {tipo === "ganancia" ? (
+      {tipo === "ganancia" || tipo === "gananciaMes" ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Metrica

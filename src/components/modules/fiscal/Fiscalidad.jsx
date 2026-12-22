@@ -67,8 +67,11 @@ export default function Fiscalidad() {
   const ivaActivo = ajusteIva?.valor === true;
 
   const hoy = fechaLocalISO();
-  const [fechaInicio, setFechaInicio] = useState(hoy);
+  const inicioMes = fechaLocalISO(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [fechaInicio, setFechaInicio] = useState(inicioMes);
   const [fechaFin, setFechaFin] = useState(hoy);
+  const [horaInicio, setHoraInicio] = useState("00:00");
+  const [horaFin, setHoraFin] = useState("23:59");
   const [emitiendo, setEmitiendo] = useState(false);
   const [nivelFiscal, setNivelFiscal] = useState("B");
   const [detalleMetrica, setDetalleMetrica] = useState(null);
@@ -105,6 +108,15 @@ export default function Fiscalidad() {
     if (periodo === "todo") {
       setFechaInicio("");
       setFechaFin("");
+      setHoraInicio("00:00");
+      setHoraFin("23:59");
+      return;
+    }
+    if (periodo === "hoy") {
+      setFechaInicio(hoy);
+      setFechaFin(hoy);
+      setHoraInicio("00:00");
+      setHoraFin("23:59");
       return;
     }
     if (periodo === "semana") {
@@ -114,68 +126,73 @@ export default function Fiscalidad() {
       inicioSemana.setDate(inicioSemana.getDate() - diferencia);
       setFechaInicio(fechaLocalISO(inicioSemana));
       setFechaFin(hoy);
+      setHoraInicio("00:00");
+      setHoraFin("23:59");
       return;
     }
     if (periodo === "mes") {
       setFechaInicio(fechaLocalISO(new Date(actual.getFullYear(), actual.getMonth(), 1)));
       setFechaFin(hoy);
+      setHoraInicio("00:00");
+      setHoraFin("23:59");
       return;
     }
-    setFechaInicio(hoy);
-    setFechaFin(hoy);
   }
+
+  const desdeIso = fechaInicio ? `${fechaInicio}T${horaInicio || "00:00"}:00` : "";
+  const hastaIso = fechaFin ? `${fechaFin}T${horaFin || "23:59"}:59` : "";
 
   const ventasFiltradas = useMemo(() => {
     return ventas.filter((v) => {
       if (!v.fecha) return true;
-      const fechaVenta = v.fecha.slice(0, 10);
-      if (fechaInicio && fechaVenta < fechaInicio) return false;
-      if (fechaFin && fechaVenta > fechaFin) return false;
+      const f = v.fecha;
+      if (desdeIso && f < desdeIso) return false;
+      if (hastaIso && f > hastaIso) return false;
       return true;
     });
-  }, [ventas, fechaInicio, fechaFin]);
+  }, [ventas, desdeIso, hastaIso]);
 
   const facturasFiltradas = useMemo(() => {
     return facturas.filter((f) => {
       if (!f.fecha) return true;
-      const fechaFac = f.fecha.slice(0, 10);
-      if (fechaInicio && fechaFac < fechaInicio) return false;
-      if (fechaFin && fechaFac > fechaFin) return false;
+      const fc = f.fecha;
+      if (desdeIso && fc < desdeIso) return false;
+      if (hastaIso && fc > hastaIso) return false;
       return true;
     });
-  }, [facturas, fechaInicio, fechaFin]);
+  }, [facturas, desdeIso, hastaIso]);
 
   const comprasFiltradas = useMemo(() => {
     return compras.filter((compra) => {
       if (!compra.fecha) return true;
-      const fechaCompra = compra.fecha.slice(0, 10);
-      if (fechaInicio && fechaCompra < fechaInicio) return false;
-      if (fechaFin && fechaCompra > fechaFin) return false;
+      const fc = compra.fecha;
+      if (desdeIso && fc < desdeIso) return false;
+      if (hastaIso && fc > hastaIso) return false;
       return true;
     });
-  }, [compras, fechaInicio, fechaFin]);
+  }, [compras, desdeIso, hastaIso]);
 
   const resumenCompras = useMemo(() => resumirCompras(comprasFiltradas), [comprasFiltradas]);
 
   const recargasFiltradas = useMemo(() => {
     return recargas.filter((r) => {
       if (!r.fecha) return true;
-      const f = r.fecha.slice(0, 10);
-      if (fechaInicio && f < fechaInicio) return false;
-      if (fechaFin && f > fechaFin) return false;
+      const f = r.fecha;
+      if (desdeIso && f < desdeIso) return false;
+      if (hastaIso && f > hastaIso) return false;
       return true;
     });
-  }, [recargas, fechaInicio, fechaFin]);
+  }, [recargas, desdeIso, hastaIso]);
 
   const impresionesFiltradas = useMemo(() => {
     return impresiones.filter((i) => {
       if (!i.fecha) return true;
-      const f = i.fecha.slice(0, 10);
-      if (fechaInicio && f < fechaInicio) return false;
-      if (fechaFin && f > fechaFin) return false;
+      const f = i.fecha;
+      if (desdeIso && f < desdeIso) return false;
+      if (hastaIso && f > hastaIso) return false;
       return true;
     });
-  }, [impresiones, fechaInicio, fechaFin]);
+  }, [impresiones, desdeIso, hastaIso]);
 
   useEffect(() => {
     reconciliarFacturasFiscalesFaltantes().catch(() => null);
@@ -564,44 +581,89 @@ export default function Fiscalidad() {
 
   return (
     <div className="space-y-4">
-      {/* Filtro de fechas */}
+      {/* Filtro de fechas y horas */}
       <Tarjeta className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div>
-            <label className="text-xs font-semibold text-[var(--texto-suave)] block mb-1">Desde</label>
-            <Entrada
-              type="date"
-              value={fechaInicio}
-              onChange={(e) => setFechaInicio(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[var(--texto-suave)] block mb-1">Hasta</label>
-            <Entrada
-              type="date"
-              value={fechaFin}
-              onChange={(e) => setFechaFin(e.target.value)}
-            />
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--texto-suave)]">
+            📅 Rango de Fechas y Horas (Facturación)
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("hoy")}>
+              Hoy
+            </Boton>
+            <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("semana")}>
+              Semana
+            </Boton>
+            <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("mes")}>
+              Este Mes
+            </Boton>
+            <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("todo")}>
+              Todo
+            </Boton>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold text-[var(--texto-suave)]">
-            Período:
-          </span>
-          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("hoy")}>
-            Hoy
-          </Boton>
-          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("semana")}>
-            Semana
-          </Boton>
-          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("mes")}>
-            Mes
-          </Boton>
-          <Boton variante="secundario" tamano="sm" onClick={() => aplicarPeriodo("todo")}>
-            Todo
-          </Boton>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {/* Calendario / Fecha e Hora Inicial a la izquierda */}
+          <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--primario)] block">
+              👈 Fecha y Hora Inicial
+            </span>
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <div>
+                <label className="text-[10px] font-semibold text-[var(--texto-tenue)] block mb-0.5">Fecha</label>
+                <Entrada
+                  type="date"
+                  value={fechaInicio}
+                  max={fechaFin}
+                  onChange={(e) => setFechaInicio(e.target.value)}
+                  aria-label="Fecha inicial"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-[var(--texto-tenue)] block mb-0.5">Hora</label>
+                <Entrada
+                  type="time"
+                  value={horaInicio}
+                  onChange={(e) => setHoraInicio(e.target.value)}
+                  aria-label="Hora inicial"
+                  className="w-28"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Calendario / Fecha e Hora Final a la derecha */}
+          <div className="rounded-2xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--primario)] block">
+              👉 Fecha y Hora Final
+            </span>
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <div>
+                <label className="text-[10px] font-semibold text-[var(--texto-tenue)] block mb-0.5">Fecha</label>
+                <Entrada
+                  type="date"
+                  value={fechaFin}
+                  min={fechaInicio}
+                  onChange={(e) => setFechaFin(e.target.value)}
+                  aria-label="Fecha final"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-semibold text-[var(--texto-tenue)] block mb-0.5">Hora</label>
+                <Entrada
+                  type="time"
+                  value={horaFin}
+                  onChange={(e) => setHoraFin(e.target.value)}
+                  aria-label="Hora final"
+                  className="w-28"
+                />
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--borde)] pt-3">
           <Boton variante="secundario" onClick={imprimirSeniat}>
             <Printer className="h-4 w-4" />
             Imprimir
