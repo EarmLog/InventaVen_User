@@ -157,8 +157,11 @@ export function calcularTotales(ventas = []) {
     totales.cargoPuntoVes += cargoPuntoVes;
     totales.gananciaNetaUsd += gananciaUsd - cargoPuntoUsd;
     totales.gananciaNetaVes += (gananciaUsd - cargoPuntoUsd) * tasa;
-    totales.totalCobradoUsd += Number(venta.totalCobradoUsd) || totalUsd;
-    totales.totalCobradoVes += Number(venta.totalCobradoVes) || totalVes;
+    const esCredito = Boolean(venta?.esCredito) || venta?.tipoPago === "deuda" || Boolean(venta?.deudaId);
+    if (!esCredito) {
+      totales.totalCobradoUsd += Number(venta.totalCobradoUsd) || (totalUsd + cargoPuntoUsd);
+      totales.totalCobradoVes += Number(venta.totalCobradoVes) || (totalVes + cargoPuntoVes);
+    }
     totales.unidades += (venta.items || []).reduce(
       (total, item) => total + (Number(item.cantidad) || 0),
       0

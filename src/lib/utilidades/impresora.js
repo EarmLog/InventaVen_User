@@ -346,3 +346,118 @@ export async function imprimirComprobanteCompra(compra, negocio = {}) {
   ventanaImpresion.document.write(html);
   ventanaImpresion.document.close();
 }
+function formatearFechaHoraImpresion(valor) {
+  if (!valor) return "—";
+  const fecha = new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return String(valor);
+  return fecha.toLocaleString("es-VE");
+}
+
+export function construirReciboAbonoHTML({ abono, deuda, cliente, negocio = {}, perfil = {} } = {}, { autoImprimir = true } = {}) {
+  const negocioInfo = {
+    nombreNegocio: negocio.nombreNegocio || negocio.nombre || perfil?.nombreNegocio || "InventaVen POS",
+    rif: negocio.rif || perfil?.rif || "",
+    descripcion: negocio.descripcion || perfil?.descripcion || "",
+    codigoZonaPostal: negocio.codigoZonaPostal || negocio.codigo_postal || perfil?.codigoZonaPostal || "",
+    caja: negocio.caja || perfil?.caja || "POS",
+  };
+  const nombreCliente = cliente?.nombre || deuda?.clienteNombre || "Cliente";
+  const documentoCliente = cliente?.documento || cliente?.rif || cliente?.cedula || deuda?.clienteDocumento || "—";
+  const codigoDeuda = deuda?.codigo || "—";
+  const origen = deuda?.origen === "cashea" ? "Cashea" : "Fiado";
+  const capitalUsd = Number(deuda?.capitalUsd) || 0;
+  const capitalVes = Number(deuda?.capitalVes) || 0;
+  const saldoUsd = Number(deuda?.saldoUsd) || 0;
+  const saldoVes = Number(deuda?.saldoVes) || 0;
+  const abonadoUsd = Math.max(0, redondear(capitalUsd - saldoUsd, 4));
+  const abonadoVes = Math.max(0, redondear(capitalVes - saldoVes));
+  const montoAbonoUsd = Number(abono?.montoUsd) || 0;
+  const montoAbonoVes = Number(abono?.montoVes) || 0;
+  const metodo = etiquetaMetodoPago(abono?.metodoPago || "efectivo");
+  const fecha = formatearFechaHoraImpresion(abono?.fecha || abono?.creadoEn);
+  const numeroRecibo = `REC-${String(abono?.id || "").slice(-8).toUpperCase() || "00000000"}`;
+  const estado = saldoUsd <= 0.0001 && saldoVes <= 0.01 ? "DEUDA SALDADA" : "ABONO REGISTRADO";
+  const nota = abono?.nota ? String(abono.nota) : "";
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Recibo ${numeroRecibo}</title>
+  <style>
+    @page { size: 58mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Courier New', Courier, monospace; font-size: 11px; line-height: 1.25; width: 58mm; margin: 0; padding: 4mm; color: #000; background: #fff; }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .font-bold { font-weight: bold; }
+    .border-t { border-top: 1px dashed #000; margin-top: 6px; padding-top: 6px; }
+    .flex { display: flex; justify-content: space-between; gap: 6px; }
+    .mt { margin-top: 4px; }
+    .small { font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div class="text-center">
+    <div>${negocioInfo.rif || ""}</div>
+    <div class="font-bold" style="font-size: 13px;">${negocioInfo.nombreNegocio || "InventaVen POS"}</div>
+    <div class="small">${negocioInfo.descripcion || ""} ${negocioInfo.codigoZonaPostal || ""}</div>
+  </div>
+  <div class="border-t text-center font-bold">RECIBO DE PAGO DE DEUDA</div>
+  <div class="text-center small">${estado}</div>
+  <div class="border-t">
+    <div><strong>RECIBO:</strong> ${numeroRecibo}</div>
+    <div><strong>FECHA:</strong> ${fecha}</div>
+    <div><strong>CAJA:</strong> ${negocioInfo.caja || "POS"}</div>
+  </div>
+  <div class="border-t">
+    <div><strong>CLIENTE:</strong> ${nombreCliente}</div>
+    <div><strong>CI/RIF:</strong> ${documentoCliente}</div>
+    <div><strong>DEUDA:</strong> ${codigoDeuda}</div>
+    <div><strong>ORIGEN:</strong> ${origen}</div>
+  </div>
+  <div class="border-t">
+    <div class="flex"><span>CAPITAL USD:</span><span class="text-right">${formatearUsd(capitalUsd)}</span></div>
+    <div class="flex"><span>CAPITAL Bs:</span><span class="text-right">${formatearVes(capitalVes)}</span></div>
+  </div>
+  <div class="border-t">
+    <div class="flex font-bold"><span>ESTE ABONO USD:</span><span class="text-right">${formatearUsd(montoAbonoUsd)}</span></div>
+    <div class="flex font-bold"><span>ESTE ABONO Bs:</span><span class="text-right">${formatearVes(montoAbonoVes)}</span></div>
+    <div class="flex mt"><span>MÉTODO:</span><span class="text-right">${metodo}</span></div>
+  </div>
+  <div class="border-t">
+    <div class="flex"><span>ABONADO USD:</span><span class="text-right">${formatearUsd(abonadoUsd)}</span></div>
+    <div class="flex"><span>ABONADO Bs:</span><span class="text-right">${formatearVes(abonadoVes)}</span></div>
+    <div class="flex font-bold mt"><span>SALDO USD:</span><span class="text-right">${formatearUsd(saldoUsd)}</span></div>
+    <div class="flex font-bold"><span>SALDO Bs:</span><span class="text-right">${formatearVes(saldoVes)}</span></div>
+  </div>
+  ${nota ? `<div class="border-t"><div><strong>NOTA:</strong> ${nota}</div></div>` : ""}
+  <div class="border-t text-center small">
+    <div>Comprobante interno de pago de deuda.</div>
+    <div>No sustituye la factura fiscal de venta.</div>
+  </div>
+  <script>
+    window.onload = function() {
+      ${autoImprimir ? "window.print();" : ""}
+      window.onafterprint = function() { window.close(); };
+    }
+  </script>
+</body>
+</html>`;
+}
+
+export async function imprimirReciboAbono({ abono, deuda, cliente, perfil } = {}, { autoImprimir = true } = {}) {
+  if (!abono) throw new Error("No hay abono para imprimir.");
+  const negocio = {
+    nombreNegocio: perfil?.nombreNegocio || "InventaVen POS",
+    rif: perfil?.rif || "",
+    descripcion: perfil?.descripcion || "",
+    codigoZonaPostal: perfil?.codigoZonaPostal || "",
+    caja: perfil?.caja || "POS",
+  };
+  const html = construirReciboAbonoHTML({ abono, deuda, cliente, negocio, perfil }, { autoImprimir });
+  const ventana = window.open("", "_blank", "width=320,height=640");
+  if (!ventana) throw new Error("No se pudo abrir la ventana de impresión. Revisa el bloqueo de ventanas emergentes.");
+  ventana.document.write(html);
+  ventana.document.close();
+}

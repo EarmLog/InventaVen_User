@@ -11,6 +11,9 @@ import {
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
+import { Printer } from "lucide-react";
+import { imprimirReciboAbono } from "@/lib/utilidades/impresora";
+import { toast } from "sonner";
 import Etiqueta from "@/components/ui/Etiqueta";
 import { db } from "@/lib/db/baseDatos";
 import {
@@ -252,6 +255,9 @@ export default function ModalDetalleDeuda({
           </Bloque>
 
           <Bloque titulo="Historial de abonos" icono={ArrowDownLeft}>
+            {abonos.length > 0 ? (
+              <p className="mb-2 text-[11px] text-[var(--texto-suave)]">Cada abono tiene recibo imprimible (comprobante interno, no factura fiscal).</p>
+            ) : null}
             {abonos.length === 0 ? (
               <p className="text-xs text-[var(--texto-suave)]">
                 Todavía no se han registrado abonos para esta deuda.
@@ -272,6 +278,10 @@ export default function ModalDetalleDeuda({
                           {abono.nota}
                         </p>
                       ) : null}
+                      <button type="button" className="mt-1 inline-flex items-center gap-1 rounded-lg border border-[var(--borde)] px-2 py-1 text-[10px] font-semibold hover:bg-[var(--superficie-2)]"
+                        onClick={async () => { try { await imprimirReciboAbono({ abono, deuda: datos, cliente }); } catch (e) { toast.error(e.message || "No se pudo imprimir el recibo."); } }}>
+                        <Printer className="h-3 w-3" />Imprimir recibo
+                      </button>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-xs font-bold text-[var(--primario-fuerte)]">

@@ -25,6 +25,9 @@ import {
 import { toast } from "sonner";
 import { useSesion } from "@/context/SesionContext";
 import Tarjeta from "@/components/ui/Tarjeta";
+import ModalReciboAbono from "@/components/modules/deudores/ModalReciboAbono";
+import { listarAbonosConContexto } from "@/lib/db/repositorios";
+import { imprimirReciboAbono } from "@/lib/utilidades/impresora";
 import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
 import { listarImpresiones } from "@/lib/db/impresiones";
@@ -51,8 +54,13 @@ export default function Fiscalidad() {
   const recargas = useLiveQuery(() => (db ? db.recargas.toArray() : []), [], []) || [];
   const impresiones = useLiveQuery(() => listarImpresiones(), [], []) || [];
   const [tabFiscal, setTabFiscal] = useState("ventas");
+  const [subTabDeudas, setSubTabDeudas] = useState("recibos");
+  const [reciboDetalle, setReciboDetalle] = useState(null);
 
   const abonos = useLiveQuery(() => (db ? db.abonos.toArray() : []), [], []) || [];
+  const abonosContexto = useLiveQuery(() => listarAbonosConContexto(), [], []) || [];
+  const deudas = useLiveQuery(() => (db ? db.deudas.toArray() : []), [], []) || [];
+  const clientes = useLiveQuery(() => (db ? db.clientes.toArray() : []), [], []) || [];
   const ajustesLocales = useLiveQuery(
     () => (db ? db.ajustes.toArray() : []),
     [],
@@ -200,6 +208,33 @@ export default function Fiscalidad() {
 
   const resumenRecargasPeriodo = useMemo(() => resumirRecargas(recargasFiltradas), [recargasFiltradas]);
   const resumenImpresionesPeriodo = useMemo(() => resumirImpresiones(impresionesFiltradas), [impresionesFiltradas]);
+
+  const abonosFiltrados = useMemo(() => {
+    return abonosContexto.filter((abono) => {
+      if (!abono.fecha) return false;
+      const fecha = abono.fecha;
+      if (desdeIso && fecha < desdeIso) return false;
+      if (hastaIso && fecha > hastaIso) return false;
+      return true;
+    });
+  }, [abonosContexto, desdeIso, hastaIso]);
+
+  const mapaClientes = useMemo(() => clientes.reduce((acc, c) => { acc[c.id] = c; return acc; }, {}), [clientes]);
+
+  const deudasSaldadasFiltradas = useMemo(() => {
+    return deudas.filter((deuda) => {
+      if (deuda.estado !== "pagada") return false;
+      const referencia = deuda.fechaUltimoAbono || deuda.actualizadoEn || deuda.fecha;
+      if (!referencia) return false;
+      if (desdeIso && referencia < desdeIso) return false;
+      if (hastaIso && referencia > hastaIso) return false;
+      return true;
+    }).map((deuda) => ({
+      ...deuda,
+      cliente: mapaClientes[deuda.clienteId] || null,
+      abonos: abonosContexto.filter((a) => a.deudaId === deuda.id),
+    })).sort((a,b)=> String(b.fechaUltimoAbono||b.actualizadoEn||"").localeCompare(String(a.fechaUltimoAbono||a.actualizadoEn||"")));
+  }, [deudas, abonosContexto, mapaClientes, desdeIso, hastaIso]);
   const ventasPorId = useMemo(
     () => new Map(ventas.map((venta) => [venta.id, venta])),
     [ventas]
@@ -1041,7 +1076,7 @@ export default function Fiscalidad() {
         ) : null}
       </Tarjeta>
 
-      {documentosFiscales.length === 0 && recargasFiltradas.length === 0 && impresionesFiltradas.length === 0 ? (
+      {documentosFiscales.length === 0 && recargasFiltradas.length === 0 && impresionesFiltradas.length === 0 && abonosFiltrados.length === 0 && deudasSaldadasFiltradas.length === 0 ? (
         <EstadoVacio
           icono={FileText}
           titulo="Sin registros fiscales en este rango"
@@ -1054,6 +1089,7 @@ export default function Fiscalidad() {
             <div className="inline-flex rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-0.5">
               {[
                 { valor: "ventas", etiqueta: `Ventas (${documentosFiscales.length})` },
+                { valor: "deudas", etiqueta: `Deudas/Abonos (${abonosFiltrados.length})` },
                 { valor: "recargas", etiqueta: `Recargas (${recargasFiltradas.length})` },
                 { valor: "impresiones", etiqueta: `Papelería (${impresionesFiltradas.length})` },
               ].map((t) => (
@@ -1160,6 +1196,72 @@ export default function Fiscalidad() {
                 })}
               </div>
             )
+          ) : tabFiscal === "deudas" ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-3 text-[11px] text-[var(--texto-suave)]">
+                <span className="font-semibold text-[var(--texto)]">Deudas/Abonos:</span> recibos internos de cobro de deudas (fiado/Cashea). <span className="font-semibold">No son factura fiscal</span>; la factura fiscal es la venta original.
+              </div>
+              <div className="inline-flex rounded-xl border border-[var(--borde)] bg-[var(--superficie-2)] p-0.5">
+                {[{v:"recibos",e:`Recibos por abono (${abonosFiltrados.length})`},{v:"saldadas",e:`Deudas saldadas (${deudasSaldadasFiltradas.length})`}].map(t=>(
+                  <button key={t.v} type="button" onClick={()=>setSubTabDeudas(t.v)} className={["rounded-lg px-3 py-1.5 text-xs font-semibold transition", subTabDeudas===t.v?"bg-[var(--superficie)] text-[var(--texto)] shadow-sm":"text-[var(--texto-suave)] hover:text-[var(--texto)]"].join(" ")}>{t.e}</button>
+                ))}
+              </div>
+              {subTabDeudas === "recibos" ? (
+                abonosFiltrados.length === 0 ? (
+                  <EstadoVacio titulo="Sin abonos en este rango" descripcion="Cuando cobres una deuda (total o parcial) aparecerá aquí un recibo por cada abono." />
+                ) : (
+                  <div className="space-y-2">
+                    {abonosFiltrados.slice(0, 50).map((a) => (
+                      <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--borde)] pb-2 text-[11px] last:border-b-0 last:pb-0">
+                        <div>
+                          <p className="font-semibold">{a.cliente?.nombre || "Cliente"} · {a.deuda?.codigo || "Deuda"}</p>
+                          <p className="text-[10px] text-[var(--texto-suave)]">{formatearFechaHora(a.fecha)} · {a.metodoPago || "—"} {a.nota ? `· ${a.nota}` : ""}</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <Etiqueta variante={Number(a.deuda?.saldoUsd||0) <= 0.0001 ? "exito" : "advertencia"}>{Number(a.deuda?.saldoUsd||0) <= 0.0001 ? "Deuda saldada" : "Abono"}</Etiqueta>
+                          <span className="font-semibold">{formatearUsd(a.montoUsd)} <span className="font-normal text-[var(--texto-suave)]">/ {formatearVes(a.montoVes)}</span></span>
+                          <Boton variante="secundario" tamano="sm" onClick={() => setReciboDetalle({ abono: a, deuda: a.deuda, cliente: a.cliente })}>Ver/Recibo</Boton>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+                deudasSaldadasFiltradas.length === 0 ? (
+                  <EstadoVacio titulo="Sin deudas saldadas en este rango" descripcion="Las deudas pagadas por completo aparecerán aquí." />
+                ) : (
+                  <div className="space-y-2">
+                    {deudasSaldadasFiltradas.slice(0, 50).map((d) => (
+                      <div key={d.id} className="rounded-xl border border-[var(--borde)] p-3 text-[11px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">{d.cliente?.nombre || "Cliente"} · {d.codigo}</p>
+                            <p className="text-[10px] text-[var(--texto-suave)]">Saldada: {formatearFechaHora(d.fechaUltimoAbono || d.actualizadoEn)} · {d.origen === "cashea" ? "Cashea" : "Fiado"}</p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-semibold">{formatearUsd(d.capitalUsd)} <span className="font-normal text-[var(--texto-suave)]">/ {formatearVes(d.capitalVes)}</span></span>
+                            <Etiqueta variante="exito">Saldada</Etiqueta>
+                          </div>
+                        </div>
+                        {d.abonos?.length ? (
+                          <div className="mt-2 space-y-1 border-t border-[var(--borde)] pt-2">
+                            {d.abonos.map((a) => (
+                              <div key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10px] text-[var(--texto-suave)]">{formatearFechaHora(a.fecha)} · {a.metodoPago || "—"}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium">{formatearUsd(a.montoUsd)}</span>
+                                  <button type="button" className="rounded-lg border border-[var(--borde)] px-2 py-0.5 text-[10px] font-semibold hover:bg-[var(--superficie-2)]" onClick={() => setReciboDetalle({ abono: a, deuda: d, cliente: d.cliente })}>Recibo</button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
           ) : tabFiscal === "recargas" ? (
             recargasFiltradas.length === 0 ? (
               <EstadoVacio titulo="Sin recargas en este rango" descripcion="No se encontraron recargas registradas." />
@@ -1232,6 +1334,14 @@ export default function Fiscalidad() {
         accion={accionTicket?.accion || "cancelar"}
         venta={accionTicket?.venta || null}
         onCerrar={() => setAccionTicket(null)}
+      />
+      <ModalReciboAbono
+        abierto={Boolean(reciboDetalle)}
+        onCerrar={() => setReciboDetalle(null)}
+        abono={reciboDetalle?.abono}
+        deuda={reciboDetalle?.deuda}
+        cliente={reciboDetalle?.cliente}
+        perfil={perfil}
       />
     </div>
   );

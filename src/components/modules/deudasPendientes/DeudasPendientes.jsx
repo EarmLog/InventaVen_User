@@ -62,6 +62,14 @@ export default function DeudasPendientes({ pestanaInicial = "deudas" }) {
           <p className="mt-1 text-sm text-[var(--texto-suave)]">
             Cobra saldos y resuelve ventas reportadas con error desde un solo lugar.
           </p>
+          <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--primario)]/25 bg-[var(--primario-suave)]/50 px-2.5 py-1 text-[var(--primario-fuerte)]">
+              <span className="font-semibold">Deudas:</span> dinero que te deben (fiado/Cashea).
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--advertencia)]/25 bg-[var(--advertencia-suave)]/50 px-2.5 py-1 text-[var(--advertencia)]">
+              <span className="font-semibold">Pendientes:</span> ventas con error por corregir (no son deudas).
+            </span>
+          </div>
         </div>
         <Link
           href="/panel"

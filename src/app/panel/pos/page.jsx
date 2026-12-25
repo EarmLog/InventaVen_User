@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Boxes,
   Camera,
+  CircleDollarSign,
   FileSearch,
   PackageOpen,
   Printer,
@@ -39,6 +40,7 @@ import ModalEscaneoTicket from "@/components/modules/pos/ModalEscaneoTicket";
 import ModalVentaPeso from "@/components/modules/pos/ModalVentaPeso";
 import ModalBuscadorPrecios from "@/components/modules/inventario/ModalBuscadorPrecios";
 import AsistenteVozPOS from "@/components/modules/pos/AsistenteVozPOS";
+import ModalCobrarDeuda from "@/components/modules/pos/ModalCobrarDeuda";
 import { CLAVES_AJUSTES, PORCENTAJE_IVA } from "@/lib/utilidades/constantes";
 import {
   calcularIvaLinea,
@@ -84,6 +86,7 @@ export default function PaginaPOS() {
   const [qrAbierto, setQrAbierto] = useState(false);
   const [recargasAbierto, setRecargasAbierto] = useState(false);
   const [modalPrecios, setModalPrecios] = useState(false);
+  const [modalCobrarDeuda, setModalCobrarDeuda] = useState(false);
   const [modalImpresion, setModalImpresion] = useState({ abierto: false, tipo: "impresion" });
   const [ticketAbierto, setTicketAbierto] = useState(false);
 
@@ -484,6 +487,14 @@ export default function PaginaPOS() {
             <Printer className="h-4 w-4 text-[var(--primario)]" />
             Impresiones/Copias
           </Boton>
+          <Boton
+            variante="secundario"
+            onClick={() => setModalCobrarDeuda(true)}
+            title="Cobrar fiados, Cashea y deudas registradas (total o por partes)"
+          >
+            <CircleDollarSign className="h-4 w-4 text-[var(--primario)]" />
+            Cobrar Deuda
+          </Boton>
           <Link
             href="/panel/inventario"
             className="inline-flex items-center gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-xs font-semibold transition hover:bg-[var(--superficie-2)]"
@@ -824,11 +835,23 @@ export default function PaginaPOS() {
         onCerrar={() => setModalImpresion((prev) => ({ ...prev, abierto: false }))}
       />
 
+      <ModalCobrarDeuda
+        abierto={mostrarCobrarDeuda}
+        onCerrar={() => setMostrarCobrarDeuda(false)}
+        perfil={perfil}
+      />
+
       <ModalEscaneoTicket
         abierto={ticketAbierto}
         onCerrar={() => setTicketAbierto(false)}
         productos={activos}
         onAgregarLineas={agregarLineasDesdeTicket}
+        tasa={tasa}
+      />
+
+      <ModalCobrarDeuda
+        abierto={modalCobrarDeuda}
+        onCerrar={() => setModalCobrarDeuda(false)}
         tasa={tasa}
       />
     </div>

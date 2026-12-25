@@ -61,9 +61,10 @@ export default function ModalAbono({ abierto, deuda, tasa, onCerrar, onGuardado 
       setError("El monto del abono debe ser mayor a cero.");
       return;
     }
+    const saldoVesReferencia = saldoUsd * tasaUsada;
     if (
       equivalenteUsd > saldoUsd + 0.001 ||
-      equivalenteVes > saldoVes + 0.01
+      equivalenteVes > saldoVesReferencia + 0.01
     ) {
       setError("El abono supera el saldo pendiente de la deuda.");
       return;
@@ -77,7 +78,7 @@ export default function ModalAbono({ abierto, deuda, tasa, onCerrar, onGuardado 
 
     setGuardando(true);
     try {
-      await registrarAbono({
+      const resultado = await registrarAbono({
         deudaId: deuda.id,
         monto: montoNumero,
         moneda,
@@ -86,7 +87,15 @@ export default function ModalAbono({ abierto, deuda, tasa, onCerrar, onGuardado 
         fecha: fechaISO,
         nota,
       });
-      toast.success("Abono registrado correctamente.");
+      const saldoRestante = Math.max(0, redondear(Number(deuda.saldoUsd || 0) - Number(equivalenteUsd || 0), 4));
+      toast.success(saldoRestante <= 0.0001 ? "Deuda saldada. Quedará en historial de 'Pagadas' y puedes imprimir el recibo." : "Abono registrado. Puedes imprimir el recibo desde el detalle de la deuda.");
+      onGuardado?.(resultado);
+      onCerrar?.();
+      toast.success(
+        saldoRestante <= 0.0001
+          ? "Abono registrado: la deuda quedó saldada y pasará al historial de 'Pagadas'."
+          : "Abono registrado correctamente."
+      );
       onGuardado?.();
       onCerrar?.();
     } catch (err) {

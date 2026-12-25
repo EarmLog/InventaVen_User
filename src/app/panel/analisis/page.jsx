@@ -453,8 +453,12 @@ export default function PaginaAnalisis() {
   );
 
   const resumenDeudas = useMemo(() => {
-    const activas = deudasEnRango.filter((deuda) => deuda.estado !== "pagada");
-    const pagadas = deudasEnRango.filter((deuda) => deuda.estado === "pagada");
+    const activas = deudas.filter((deuda) => deuda.estado !== "pagada");
+    const deudasSaldadasPeriodo = deudas.filter((deuda) => {
+      if (deuda.estado !== "pagada") return false;
+      const ref = deuda.fechaUltimoAbono || deuda.actualizadoEn || deuda.fecha;
+      return registroEnRango({ fecha: ref }, desde, hasta);
+    });
     const clientesActivos = new Set(
       activas.map((deuda) => deuda.clienteId || deuda.id).filter(Boolean)
     );
@@ -472,9 +476,11 @@ export default function PaginaAnalisis() {
         abonosEnRango.reduce((total, abono) => total + Number(abono.montoVes || 0), 0)
       ),
       deudoresActivos: clientesActivos.size,
-      pagadas: pagadas.length,
+      pagadas: deudasSaldadasPeriodo.length,
+      saldadasMontoUsd: redondear(deudasSaldadasPeriodo.reduce((t, d) => t + Number(d.capitalUsd || 0), 0)),
+      saldadasMontoVes: redondear(deudasSaldadasPeriodo.reduce((t, d) => t + Number(d.capitalVes || 0), 0)),
     };
-  }, [deudasEnRango, abonosEnRango]);
+  }, [deudas, abonosEnRango, desde, hasta]);
 
   const datosDeudores = useMemo(() => {
     if (!desde || !hasta) return [];
@@ -737,6 +743,12 @@ export default function PaginaAnalisis() {
           ["Impresiones/copias (páginas)", String(totalesImpresiones.cantidad)],
           ["Impresiones total VES", formatearVes(totalesImpresiones.totalVes)],
           ["Impresiones ganancia VES", formatearVes(totalesImpresiones.gananciaVes)],
+          ["Abonos recibidos (cantidad)", String(abonosEnRango.length)],
+          ["Abonos recibidos USD", formatearUsd(resumenDeudas.abonadoUsd)],
+          ["Abonos recibidos VES", formatearVes(resumenDeudas.abonadoVes)],
+          ["Deudas saldadas (cantidad)", String(resumenDeudas.pagadas)],
+          ["Deudas saldadas USD", formatearUsd(resumenDeudas.saldadasMontoUsd)],
+          ["Deudas saldadas VES", formatearVes(resumenDeudas.saldadasMontoVes)],
         ],
         facturas: facturasExportacion,
         productos: productosExportacion,
@@ -785,6 +797,8 @@ export default function PaginaAnalisis() {
           ["Impresiones/copias (páginas)", String(totalesImpresiones.cantidad)],
           ["Impresiones total", formatearVes(totalesImpresiones.totalVes)],
           ["Impresiones ganancia", formatearVes(totalesImpresiones.gananciaVes)],
+          ["Abonos recibidos", `${abonosEnRango.length} · ${formatearUsd(resumenDeudas.abonadoUsd)} / ${formatearVes(resumenDeudas.abonadoVes)}`],
+          ["Deudas saldadas", `${resumenDeudas.pagadas} · ${formatearUsd(resumenDeudas.saldadasMontoUsd)} / ${formatearVes(resumenDeudas.saldadasMontoVes)}`],
         ],
         columnas,
         filas,

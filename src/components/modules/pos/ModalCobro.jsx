@@ -211,6 +211,7 @@ export default function ModalCobro({
   const vueltoVes = redondear(recibidoVes - totalCobrarVes);
   const faltante = esEfectivo && vueltoVes < 0;
   const faltaCliente = esDeuda && !clienteNombre.trim();
+  const faltaTasaDeuda = esDeuda && tasaUsada <= 0;
   const faltaTramo = modoDividido && pagosConvertidos.length === 0;
   const faltaTasaUsd =
     modoDividido && tasaUsada <= 0 && pagos.some((pago) => pago.moneda === "USD");
@@ -218,7 +219,12 @@ export default function ModalCobro({
     ? faltaDividido || sobrepagoSinEfectivo
     : faltante;
   const puedeConfirmar =
-    !procesando && !faltantePago && !faltaCliente && !faltaTramo && !faltaTasaUsd;
+    !procesando &&
+    !faltantePago &&
+    !faltaCliente &&
+    !faltaTramo &&
+    !faltaTasaUsd &&
+    !faltaTasaDeuda;
 
   useEffect(() => {
     if (!abierto) return;
@@ -318,6 +324,10 @@ export default function ModalCobro({
         setError("El monto recibido es menor al total de la venta.");
         return;
       }
+    }
+    if (esDeuda && tasaUsada <= 0) {
+      setError("Necesitas una tasa del dólar válida para registrar la deuda.");
+      return;
     }
     if (esDeuda && !clienteNombre.trim()) {
       setError("El nombre del cliente es obligatorio para registrar la deuda.");
@@ -443,8 +453,9 @@ export default function ModalCobro({
             <div className="mt-2 flex items-start gap-2 border-t border-[var(--primario)]/20 pt-2">
               <HandCoins className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <p className="text-[11px] font-semibold leading-relaxed text-[var(--primario-fuerte)]">
-                El total quedará como deuda ({origenEtiqueta}) y podrás cobrarlo
-                desde Deudas/Pendientes.
+                {faltaTasaDeuda
+                  ? "Necesitas una tasa del dólar válida para registrar esta deuda (fiado o Cashea)."
+                  : `Deuda = vendes ahora y cobras después (${origenEtiqueta}, fiado/Cashea). Quedará por cobrar y podrás recibir abonos desde "Cobrar Deuda" en el POS o en Deudas/Pendientes. Si fue un error de cobro, no uses Deuda: repórtala como venta pendiente.`}
               </p>
             </div>
           ) : null}

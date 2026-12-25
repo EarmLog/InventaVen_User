@@ -66,7 +66,7 @@ export default function Deudores() {
   const resumen = useLiveQuery(() => obtenerResumenDeudores(), [], []) || [];
 
   const [busqueda, setBusqueda] = useState("");
-  const [estado, setEstado] = useState("todos");
+  const [estado, setEstado] = useState("activas");
   const [origen, setOrigen] = useState("todos");
   const [modalCliente, setModalCliente] = useState(false);
   const [clienteEditando, setClienteEditando] = useState(null);
@@ -129,9 +129,15 @@ export default function Deudores() {
         [deuda.codigo, cliente?.nombre, cliente?.documento, cliente?.telefono].some(
           (valor) => String(valor || "").toLowerCase().includes(texto)
         );
+      const coincideEstado =
+        estado === "todos"
+          ? true
+          : estado === "activas"
+            ? deuda.estado !== "pagada"
+            : deuda.estado === estado;
       return (
         coincideTexto &&
-        (estado === "todos" || deuda.estado === estado) &&
+        coincideEstado &&
         (origen === "todos" || deuda.origen === origen)
       );
     });
@@ -243,10 +249,11 @@ export default function Deudores() {
             </Campo>
             <Campo etiqueta="Estado">
               <Selector value={estado} onChange={(evento) => setEstado(evento.target.value)}>
-                <option value="todos">Todos los estados</option>
+                <option value="activas">Activas (por cobrar)</option>
+                <option value="todos">Todas (incluye historial)</option>
                 {ESTADOS_DEUDA.map((registro) => (
                   <option key={registro.valor} value={registro.valor}>
-                    {registro.etiqueta}
+                    {registro.valor === "pagada" ? "Pagadas (historial)" : registro.etiqueta}
                   </option>
                 ))}
               </Selector>
@@ -279,8 +286,12 @@ export default function Deudores() {
         <Tarjeta>
           <EstadoVacio
             icono={HandCoins}
-            titulo="No hay deudas que coincidan"
-            descripcion="Registra una venta a crédito desde el punto de venta o ajusta los filtros para ver más resultados."
+            titulo={estado === "activas" ? "No hay deudas por cobrar" : "No hay deudas que coincidan"}
+            descripcion={
+              estado === "activas"
+                ? "Todo está al día. Para ver deudas saldadas usa el filtro 'Pagadas (historial)'."
+                : "Registra una venta a crédito desde el punto de venta o ajusta los filtros para ver más resultados."
+            }
           />
         </Tarjeta>
       ) : (

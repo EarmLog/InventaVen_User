@@ -53,7 +53,7 @@ export default function ModalSaldar({ abierto, deuda, tasa, onCerrar, onGuardado
         nota,
         saldar: true,
       });
-      toast.success("Deuda saldada correctamente.");
+      toast.success("Deuda saldada correctamente. Quedará en el historial de 'Pagadas'.");
       onGuardado?.();
       onCerrar?.();
     } catch (err) {

@@ -769,6 +769,9 @@ export async function registrarVenta({
         6
       );
       const tasa = Math.max(0, Number(tasaUsd) || 0);
+      if (esDeuda && tasa <= 0) {
+        throw new Error("Necesitas una tasa válida para registrar una venta a crédito.");
+      }
       const porcentajeIvaAplicado = ivaActivo
         ? Math.min(100, Math.max(0, Number(porcentajeIva) || 0))
         : 0;
@@ -1017,8 +1020,8 @@ export async function registrarVenta({
         pagosVenta.reduce((total, pago) => total + pago.cargoPuntoUsd, 0)
       );
       const cargoPuntoPct = cargoPuntoVes > 0 ? cargoPuntoPorcentajeConfigurado : 0;
-      const totalCobradoVes = redondear(totalVes + cargoPuntoVes);
-      const totalCobradoUsd = redondear(totalUsd + cargoPuntoUsd);
+      const totalCobradoVes = esDeuda ? 0 : redondear(totalVes + cargoPuntoVes);
+      const totalCobradoUsd = esDeuda ? 0 : redondear(totalUsd + cargoPuntoUsd);
       const gananciaNetaUsd = redondear(gananciaUsd - cargoPuntoUsd);
       const gananciaNetaVes = redondear(gananciaNetaUsd * tasa);
 
@@ -1745,6 +1748,11 @@ export async function convertirVentaEnDeuda(
           40
         ),
         deudaId: deuda.id,
+        pagos: [],
+        totalCobradoUsd: 0,
+        totalCobradoVes: 0,
+        montoRecibidoVes: 0,
+        vueltoVes: 0,
         actualizadoEn: ahora,
         historialEdiciones: [
           ...(venta.historialEdiciones || []),
@@ -2464,6 +2472,45 @@ export async function listarAbonos(deudaId = null) {
   return registros.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
 }
 
+export async function obtenerContextoAbono(abonoId) {
+  if (!db || !abonoId) return null;
+  const abono = await db.abonos.get(abonoId);
+  if (!abono) return null;
+  const [deuda, cliente] = await Promise.all([
+    abono.deudaId ? db.deudas.get(abono.deudaId) : null,
+    abono.clienteId ? db.clientes.get(abono.clienteId) : null,
+  ]);
+  return { abono, deuda, cliente };
+}
+
+export async function listarAbonosConContexto() {
+  if (!db) return [];
+  const [abonos, deudas, clientes] = await Promise.all([
+    db.abonos.toArray(),
+    db.deudas.toArray(),
+    db.clientes.toArray(),
+  ]);
+  const mapaDeudas = deudas.reduce((acc, deuda) => {
+    acc[deuda.id] = deuda;
+    return acc;
+  }, {});
+  const mapaClientes = clientes.reduce((acc, cliente) => {
+    acc[cliente.id] = cliente;
+    return acc;
+  }, {});
+  return abonos
+    .map((abono) => {
+      const deuda = abono.deudaId ? mapaDeudas[abono.deudaId] || null : null;
+      const clienteId = abono.clienteId || deuda?.clienteId || null;
+      return {
+        ...abono,
+        deuda,
+        cliente: clienteId ? mapaClientes[clienteId] || null : null,
+      };
+    })
+    .sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+}
+
 export async function registrarDeudaManual({
   clienteId = null,
   clienteNuevo = null,
@@ -2632,9 +2679,7 @@ export async function registrarAbono({
       const actualizarPorDolar = Boolean(ajusteDolar?.valor);
       const saldoUsdAnterior = Math.max(0, redondear(Number(deuda.saldoUsd) || 0, 4));
       const saldoVesAnterior = Math.max(0, redondear(Number(deuda.saldoVes) || 0));
-      const saldoVesReferencia = actualizarPorDolar
-        ? saldoUsdAnterior * tasa
-        : saldoVesAnterior;
+      const saldoVesReferencia = redondear(saldoUsdAnterior * tasa);
 
       if (
         !saldar &&
@@ -2657,16 +2702,18 @@ export async function registrarAbono({
         ? 0
         : actualizarPorDolar
           ? redondear(saldoUsd * tasa)
-          : Math.max(0, redondear(saldoVesAnterior - montoVesAplicado));
-      const liquidada = saldar || saldoUsd <= 0.0001 || saldoVes <= 0.01;
-      if (liquidada) {
+          : Math.max(0, redondear(saldoVesReferencia - montoVesAplicado));
+      if (saldar || (saldoUsd <= 0.0001 && saldoVes <= 0.01)) {
         saldoUsd = 0;
         saldoVes = 0;
       }
-      const capitalUsd = Number(deuda.capitalUsd) || 0;
+      const capitalUsd = Math.max(0, Number(deuda.capitalUsd) || 0);
+      const capitalVes = Math.max(0, Number(deuda.capitalVes) || 0);
+      const liquidada = saldoUsd <= 0.0001 && saldoVes <= 0.01;
+      const huboAbonoPrevio = capitalUsd - saldoUsdAnterior > 0.0001 || capitalVes - saldoVesAnterior > 0.01;
       const estado = liquidada
         ? "pagada"
-        : saldoUsd < capitalUsd - 0.005
+        : saldoUsd < capitalUsd - 0.0001 || huboAbonoPrevio
           ? "parcial"
           : "pendiente";
       const ahora = new Date().toISOString();
@@ -2879,9 +2926,11 @@ export async function obtenerResumenDeudores() {
         saldoVes: redondear(activas.reduce((total, deuda) => total + (Number(deuda.saldoVes) || 0), 0)),
         totalAbonadoUsd: redondear(abonosCliente.reduce((total, abono) => total + (Number(abono.montoUsd) || 0), 0)),
         totalAbonadoVes: redondear(abonosCliente.reduce((total, abono) => total + (Number(abono.montoVes) || 0), 0)),
-        ultimaActividad: deudasCliente
-          .map((deuda) => deuda.fecha || deuda.creadoEn || "")
-          .sort((a, b) => String(b).localeCompare(String(a)))[0] || null,
+        ultimaActividad:
+          [...deudasCliente, ...abonosCliente]
+            .map((registro) => registro.fechaUltimoAbono || registro.fecha || registro.creadoEn || "")
+            .filter(Boolean)
+            .sort((a, b) => String(b).localeCompare(String(a)))[0] || null,
         vencida: activas.some((deuda) => {
           if (!deuda.fechaVencimiento) return false;
           return new Date(deuda.fechaVencimiento).getTime() < ahora;
