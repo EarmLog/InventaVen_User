@@ -5,6 +5,7 @@ import Modal from "@/components/ui/Modal";
 import Boton from "@/components/ui/Boton";
 import Entrada from "@/components/ui/Entrada";
 import Selector from "@/components/ui/Selector";
+import Etiqueta from "@/components/ui/Etiqueta";
 import { UNIDAD_PESO } from "@/lib/utilidades/constantes";
 import {
   formatearPeso,

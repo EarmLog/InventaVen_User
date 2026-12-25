@@ -843,12 +843,6 @@ export default function PaginaPOS() {
         onCerrar={() => setModalImpresion((prev) => ({ ...prev, abierto: false }))}
       />
 
-      <ModalCobrarDeuda
-        abierto={mostrarCobrarDeuda}
-        onCerrar={() => setMostrarCobrarDeuda(false)}
-        perfil={perfil}
-      />
-
       <ModalEscaneoTicket
         abierto={ticketAbierto}
         onCerrar={() => setTicketAbierto(false)}
@@ -860,7 +854,7 @@ export default function PaginaPOS() {
       <ModalCobrarDeuda
         abierto={modalCobrarDeuda}
         onCerrar={() => setModalCobrarDeuda(false)}
-        tasa={tasa}
+        perfil={perfil}
       />
     </div>
   );

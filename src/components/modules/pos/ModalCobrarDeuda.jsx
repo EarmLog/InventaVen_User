@@ -13,7 +13,7 @@ import Etiqueta from "@/components/ui/Etiqueta";
 import EstadoVacio from "@/components/ui/EstadoVacio";
 import { db } from "@/lib/db/baseDatos";
 import { useTasa } from "@/context/TasaContext";
-import { listarAbonos, listarClientes, listarDeudas, obtenerContextoAbono, registrarAbono } from "@/lib/db/repositorios";
+import { listarClientes, listarDeudas, obtenerContextoAbono, registrarAbono } from "@/lib/db/repositorios";
 import { ESTADOS_DEUDA, ORIGENES_DEUDA, TIPOS_PAGO } from "@/lib/utilidades/constantes";
 import { formatearFecha, formatearUsd, formatearVes, limpiarNumero, redondear } from "@/lib/utilidades/formato";
 import { imprimirReciboAbono } from "@/lib/utilidades/impresora";
@@ -40,7 +40,6 @@ export default function ModalCobrarDeuda({ abierto, onCerrar, perfil }) {
   const { tasa } = useTasa();
   const clientes = useLiveQuery(() => listarClientes(), [], []) || [];
   const deudas = useLiveQuery(() => listarDeudas(), [], []) || [];
-  const abonos = useLiveQuery(() => listarAbonos(), [], []) || [];
 
   const [busqueda, setBusqueda] = useState("");
   const [deudaId, setDeudaId] = useState("");
