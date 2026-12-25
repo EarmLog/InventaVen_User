@@ -496,6 +496,14 @@ export default function PaginaPOS() {
             Cobrar Deuda
           </Boton>
           <Link
+            href="/panel/deudas-pendientes?pestana=pendientes"
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-xs font-semibold transition hover:bg-[var(--superficie-2)]"
+            title="Ver ventas reportadas con error (no son deudas)"
+          >
+            <AlertTriangle className="h-4 w-4 text-[var(--advertencia)]" />
+            Ver pendientes
+          </Link>
+          <Link
             href="/panel/inventario"
             className="inline-flex items-center gap-2 rounded-xl border border-[var(--borde)] bg-[var(--superficie)] px-3 py-2 text-xs font-semibold transition hover:bg-[var(--superficie-2)]"
           >
